@@ -408,4 +408,11 @@ export function invoicesToCsv(rows: invoiceSchema.Invoice[]): string {
 		)
 		.join("\n");
 	return header + body;
-}
+}  try {
+  
+  } catch (error) {
+    const racedInvoice = await db.select().from(invoiceSchema.invoices)
+      .where(eq(invoiceSchema.invoices.stripeInvoiceId, input.stripeInvoiceId)).get();
+    if (racedInvoice) return racedInvoice;
+    throw error;
+  }
