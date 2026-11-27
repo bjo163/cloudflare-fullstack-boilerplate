@@ -14,9 +14,9 @@ if [ "$ENV" != "staging" ] && [ "$ENV" != "production" ]; then
   exit 1
 fi
 
-ENV_FILE=".env"
+ENV_FILE=".env.${ENV}"
 if [ ! -f "$ENV_FILE" ]; then
-  echo "Error: $ENV_FILE not found. Copy .dev.vars.example → .env and fill in values."
+  echo "Error: $ENV_FILE not found. Copy .env.staging.example or .env.production.example to the matching .env.<environment> file."
   exit 1
 fi
 
@@ -39,8 +39,7 @@ SECRETS=(
   STRIPE_API_KEY
   STRIPE_WEBHOOK_SECRET
   FISCAL_NACIONAL_API_KEY
-  TRIGGER_API_KEY
-  INTERNAL_API_KEY
+  TURNSTILE_SECRET_KEY
   SENTRY_DSN
 )
 
