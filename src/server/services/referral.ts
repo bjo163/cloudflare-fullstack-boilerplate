@@ -171,13 +171,22 @@ export async function processReferralReward(
       await markRejected(decision.reason);
       return { status: "rejected", reason: decision.reason };
     }
-    await db.insert(schema.referralRewards).values({
+    const insertedReward = await db.insert(schema.referralRewards).values({
       id: crypto.randomUUID(), referralId: referral.id,
       referrerUserId: referral.referrerUserId, referredUserId: referral.referredUserId,
       referrerCredits: REFERRER_REWARD_CREDITS, referredCredits: REFERRED_REWARD_CREDITS,
       paymentIdentity: params.paymentIdentity,
       stripePaymentIntentId: params.stripePaymentIntentId ?? null,
-    }).onConflictDoNothing();
+    }).onConflictDoNothing().returning({ id: schema.referralRewards.id });
+    if (insertedReward.length === 0) {
+      const sameReferralReward = await db.select({ id: schema.referralRewards.id })
+        .from(schema.referralRewards)
+        .where(eq(schema.referralRewards.referralId, referral.id)).get();
+      if (!sameReferralReward) {
+        await markRejected("duplicate_payment_identity");
+        return { status: "rejected", reason: "duplicate_payment_identity" };
+      }
+    }
   }
   await addCredits(
     db, referral.referrerUserId, REFERRER_REWARD_CREDITS, "referral",
