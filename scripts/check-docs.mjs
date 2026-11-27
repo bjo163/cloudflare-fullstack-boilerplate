@@ -31,10 +31,9 @@ for (const path of documentation) {
 if (existsSync("trigger.config.ts") || existsSync("trigger")) {
   errors.push("Obsolete Trigger.dev config/tasks remain in the repository.");
 }
-for (const [label, count] of [
-  ["production", (wrangler.match(/"binding": "STRIPE_WEBHOOK_WORKFLOW"/g) ?? []).length],
-]) {
-  if (count !== 3) errors.push(`Expected STRIPE_WEBHOOK_WORKFLOW in root, staging, and local config; found ${count}.`);
+const workflowBindingCount = (wrangler.match(/"binding": "STRIPE_WEBHOOK_WORKFLOW"/g) ?? []).length;
+if (workflowBindingCount !== 3) {
+  errors.push(`Expected STRIPE_WEBHOOK_WORKFLOW in root, staging, and local config; found ${workflowBindingCount}.`);
 }
 
 const readme = readFileSync("README.md", "utf8");
