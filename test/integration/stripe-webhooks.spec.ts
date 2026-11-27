@@ -49,7 +49,6 @@ function createRouteFixture() {
   const inserted: Array<{ table: unknown; values: Record<string, unknown> }> = [];
   const updated: Array<{ table: unknown; values: Record<string, unknown> }> = [];
   const eventIds = new Set<string>();
-  const eventObjects = new Set<string>();
   const db = {
     insert: (table: unknown) => ({
       values: (values: Record<string, unknown>) => {
@@ -59,11 +58,8 @@ function createRouteFixture() {
             returning: async () => {
               if (table !== webhookEvents) return [{ id: values.id }];
               const id = String(values.id);
-              const objectId = values.objectId == null ? "" : String(values.objectId);
-              const objectKey = objectId ? `${String(values.type)}:${objectId}` : "";
-              if (eventIds.has(id) || (objectKey && eventObjects.has(objectKey))) return [];
+              if (eventIds.has(id)) return [];
               eventIds.add(id);
-              if (objectKey) eventObjects.add(objectKey);
               return [{ id }];
             },
           }),
@@ -170,13 +166,13 @@ describe("Stripe webhook HTTP intake", () => {
     expect(workflowCreate).not.toHaveBeenCalled();
   });
 
-  it("deduplicates both the Stripe event ID and the event type/object pair", async () => {
+  it("deduplicates Stripe event IDs but accepts distinct updates for the same object", async () => {
     const { app } = createRouteFixture();
     const object = { id: "sub_local", metadata: { userId: "user_local" }, status: "active" };
     expect((await deliver(app, "customer.subscription.updated", object, "evt_same")).status).toBe(202);
     expect((await deliver(app, "customer.subscription.updated", object, "evt_same")).status).toBe(200);
-    expect((await deliver(app, "customer.subscription.updated", object, "evt_different")).status).toBe(200);
-    expect(workflowCreate).toHaveBeenCalledTimes(1);
+    expect((await deliver(app, "customer.subscription.updated", object, "evt_different")).status).toBe(202);
+    expect(workflowCreate).toHaveBeenCalledTimes(2);
   });
 });
 
