@@ -56,4 +56,4 @@
 
 ## Explicitly deferred
 
-Do not add a second background-job provider while Cloudflare Workflows already cover the repository's durable NFSe and Stripe jobs. Do not delete financial/fiscal data or invent a retention period before the owner approves a policy with qualified counsel.
+Do not add another background-job runtime unless a concrete requirement cannot be met by the existing Cloudflare Workflows. Do not delete financial/fiscal data or invent a retention period before the owner approves a policy with qualified counsel.
