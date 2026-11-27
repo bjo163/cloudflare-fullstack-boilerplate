@@ -26,6 +26,9 @@ for (const path of documentation) {
       errors.push(`${path}: references unknown package script "bun run ${script}"`);
     }
   }
+  if (/Trigger\.dev|TRIGGER_API_KEY|INTERNAL_API_KEY/.test(content)) {
+    errors.push(`${path}: contains a removed Trigger.dev integration reference.`);
+  }
 }
 
 if (existsSync("trigger.config.ts") || existsSync("trigger")) {
