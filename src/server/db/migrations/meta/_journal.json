@@ -50,6 +50,13 @@
       "when": 1792886400000,
       "tag": "0006_auth_rate_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795824000000,
+      "tag": "0007_durable_stripe_webhooks",
+      "breakpoints": true
     }
   ]
 }
