@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { nanoid } from "nanoid";
 import type Stripe from "stripe";
 import * as authSchema from "../../db/schema/auth";
 import * as billingSchema from "../../db/schema/billing";
@@ -7,7 +6,6 @@ import { plans } from "../../db/schema/billing";
 import * as nfseSchema from "../../db/schema/nfse";
 import { getEmailT } from "../../emails/i18n";
 import { createAppConfig } from "../../lib/config";
-import type { AppBindings } from "../../lib/types";
 import { getBillingService } from "../../services/billing";
 import { addCredits } from "../../services/credits";
 import { resolveForeignCurrencyAmount } from "../../services/currency-conversion";
@@ -165,7 +163,7 @@ export async function processStripeWebhookEvent(
 
 			await (async () => {
 					try {
-						const appCfg = createAppConfig(c.env);
+						const appCfg = createAppConfig(env);
 						const [prefs, owner, locale] = await Promise.all([
 							getNotificationPrefs(db, userId),
 							db
@@ -181,7 +179,7 @@ export async function processStripeWebhookEvent(
 								? t.subscriptionChanged.cancelAtPeriodEnd
 								: t.subscriptionChanged.statusChanged(subscription.status);
 							await sendSubscriptionChangedEmail(
-								c.env,
+								env,
 								appCfg,
 								owner.email,
 								msg,
@@ -214,7 +212,7 @@ export async function processStripeWebhookEvent(
 
 			await (async () => {
 					try {
-						const appCfg = createAppConfig(c.env);
+						const appCfg = createAppConfig(env);
 						const [prefs, owner, locale] = await Promise.all([
 							getNotificationPrefs(db, userId),
 							db
@@ -227,7 +225,7 @@ export async function processStripeWebhookEvent(
 						if (owner?.email && prefs.notifySubscriptionChanged) {
 							const t = getEmailT(locale);
 							await sendSubscriptionChangedEmail(
-								c.env,
+								env,
 								appCfg,
 								owner.email,
 								t.subscriptionChanged.deleted,
@@ -333,12 +331,11 @@ export async function processStripeWebhookEvent(
 						paidAt: new Date(),
 					});
 
-					// Queue NFSe generation as a background Trigger.dev task
-					// Uses ctx.waitUntil so the webhook returns 200 immediately
+					// Queue NFSe generation through a durable Cloudflare Workflow before this event is acknowledged.
 					const nfseRecordId = `nfse-${invoice.id}`;
 					await (async () => {
 							try {
-								const appCfg = createAppConfig(c.env);
+								const appCfg = createAppConfig(env);
 								const planMeta = plans.find((p) => p.id === sub.plan);
 								const [prefs, owner, locale] = await Promise.all([
 									getNotificationPrefs(db, sub.userId),
@@ -352,7 +349,7 @@ export async function processStripeWebhookEvent(
 
 								if (owner?.email && prefs.notifyPaymentReceipt) {
 									await sendPaymentReceiptEmail(
-										c.env,
+										env,
 										appCfg,
 										owner.email,
 										invoice.amountTotal,
@@ -363,7 +360,7 @@ export async function processStripeWebhookEvent(
 								}
 								if (invoice.customerEmail && prefs.notifyInvoice) {
 									await sendInvoiceNotificationEmail(
-										c.env,
+										env,
 										appCfg,
 										invoice.customerEmail,
 										{
