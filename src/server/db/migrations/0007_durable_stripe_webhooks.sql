@@ -14,7 +14,7 @@ ALTER TABLE `webhook_events` ADD `updated_at` integer NOT NULL DEFAULT 0;
 --> statement-breakpoint
 CREATE INDEX `webhook_events_status_created_at_idx` ON `webhook_events` (`status`, `created_at`);
 --> statement-breakpoint
-CREATE UNIQUE INDEX `webhook_events_object_type_unique` ON `webhook_events` (`object_id`, `type`);
+CREATE INDEX `webhook_events_object_type_idx` ON `webhook_events` (`object_id`, `type`);
 --> statement-breakpoint
 ALTER TABLE `credit_transactions` ADD `idempotency_key` text;
 --> statement-breakpoint
