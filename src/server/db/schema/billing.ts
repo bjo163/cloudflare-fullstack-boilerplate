@@ -92,7 +92,7 @@ export const webhookEvents = sqliteTable(
   },
   (table) => [
     index("webhook_events_status_created_at_idx").on(table.status, table.createdAt),
-    uniqueIndex("webhook_events_object_type_unique").on(table.objectId, table.type),
+    index("webhook_events_object_type_idx").on(table.objectId, table.type),
   ],
 );
 
