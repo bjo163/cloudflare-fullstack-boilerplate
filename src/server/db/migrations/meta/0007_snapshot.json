@@ -785,13 +785,13 @@
           ],
           "isUnique": false
         },
-        "webhook_events_object_type_unique": {
-          "name": "webhook_events_object_type_unique",
+        "webhook_events_object_type_idx": {
+          "name": "webhook_events_object_type_idx",
           "columns": [
             "object_id",
             "type"
           ],
-          "isUnique": true
+          "isUnique": false
         }
       },
       "foreignKeys": {},
