@@ -3,6 +3,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import * as schema from "../../db/schema/auth";
 import * as billingSchema from "../../db/schema/billing";
+import * as invoiceSchema from "../../db/schema/invoices";
+import * as nfseSchema from "../../db/schema/nfse";
 import { SUPPORTED_LOCALES } from "../../emails/i18n";
 import { createAuth } from "../../lib/auth";
 import { protectedProcedure, router } from "../../lib/trpc";
@@ -84,6 +86,33 @@ export const userRouter = router({
 					code: "FORBIDDEN",
 					message:
 						"For your security, enter your current password or sign in again before deleting your account.",
+				});
+			}
+
+			// Financial and fiscal records are retained until an approved retention
+			// and anonymization policy exists. Never let a user cascade-delete them.
+			const [invoice, nfseRecord, creditTransaction] = await Promise.all([
+				ctx.db
+					.select({ id: invoiceSchema.invoices.id })
+					.from(invoiceSchema.invoices)
+					.where(eq(invoiceSchema.invoices.userId, ctx.session.userId))
+					.get(),
+				ctx.db
+					.select({ id: nfseSchema.nfseRecords.id })
+					.from(nfseSchema.nfseRecords)
+					.where(eq(nfseSchema.nfseRecords.userId, ctx.session.userId))
+					.get(),
+				ctx.db
+					.select({ id: billingSchema.creditTransactions.id })
+					.from(billingSchema.creditTransactions)
+					.where(eq(billingSchema.creditTransactions.userId, ctx.session.userId))
+					.get(),
+			]);
+			if (invoice || nfseRecord || creditTransaction) {
+				throw new TRPCError({
+					code: "PRECONDITION_FAILED",
+					message:
+						"Account deletion is blocked while financial or fiscal records exist. Contact support for the approved retention and anonymization process.",
 				});
 			}
 
