@@ -9,46 +9,54 @@ concurrency:
   group: deploy-production
   cancel-in-progress: false
 
+permissions:
+  contents: read
+  deployments: write
+
 jobs:
+  quality:
+    name: Required Quality Gate
+    uses: ./.github/workflows/quality-gate.yml
+
   deploy:
-    name: Deploy to Production
+    name: Migrate and Deploy Production
+    needs: [quality]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          ref: ${{ github.sha }}
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
-
+          bun-version: 1.2.17
       - name: Install dependencies
         run: bun install --frozen-lockfile
-
-      - name: Type check
-        run: bunx tsc -b
-
-      - name: Build for production
+      - name: Build the exact gated revision
         run: bun run build:production
         env:
           VITE_SENTRY_DSN: ${{ secrets.VITE_SENTRY_DSN }}
           VITE_POSTHOG_KEY: ${{ secrets.VITE_POSTHOG_KEY }}
           VITE_POSTHOG_HOST: ${{ secrets.VITE_POSTHOG_HOST }}
-
-      - name: Upload Sentry source maps
-        if: env.SENTRY_AUTH_TOKEN != ''
-        run: bun run sentry:sourcemaps
-        env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-
-      - name: Apply database migrations
-        run: bun db:migrate:production
+      - name: Capture D1 Time Travel bookmark before migrations
+        run: |
+          set -euo pipefail
+          bunx wrangler d1 time-travel info cf-boilerplate-db --json | tee d1-time-travel-bookmark.json
+          echo "### Production D1 pre-migration bookmark" >> "$GITHUB_STEP_SUMMARY"
+          cat d1-time-travel-bookmark.json >> "$GITHUB_STEP_SUMMARY"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-
-      - name: Deploy to Cloudflare Workers
+      - name: Apply reviewed D1 migrations
+        run: bun run db:migrate:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy the gated Worker revision
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
