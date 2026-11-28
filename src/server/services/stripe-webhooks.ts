@@ -1,22 +1,22 @@
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
-import * as authSchema from "../../db/schema/auth";
-import * as billingSchema from "../../db/schema/billing";
-import { plans } from "../../db/schema/billing";
-import * as nfseSchema from "../../db/schema/nfse";
-import { getEmailT } from "../../emails/i18n";
-import { createAppConfig } from "../../lib/config";
-import { addCredits } from "../../services/credits";
-import { resolveForeignCurrencyAmount } from "../../services/currency-conversion";
+import * as authSchema from "../db/schema/auth";
+import * as billingSchema from "../db/schema/billing";
+import { plans } from "../db/schema/billing";
+import * as nfseSchema from "../db/schema/nfse";
+import { getEmailT } from "../emails/i18n";
+import { createAppConfig } from "../lib/config";
+import { addCredits } from "./credits";
+import { resolveForeignCurrencyAmount } from "./currency-conversion";
 import {
 	sendInvoiceNotificationEmail,
 	sendPaymentReceiptEmail,
 	sendSubscriptionChangedEmail,
-} from "../../services/email";
-import { createInvoiceFromStripe } from "../../services/invoices";
-import { getNotificationPrefs } from "../../services/notification-prefs";
-import { processReferralReward } from "../../services/referral";
-import { getUserLocale } from "../../services/user-locale";
+} from "./email";
+import { createInvoiceFromStripe } from "./invoices";
+import { getNotificationPrefs } from "./notification-prefs";
+import { processReferralReward } from "./referral";
+import { getUserLocale } from "./user-locale";
 import type { DBInstance } from "../db";
 import type { AppEnv } from "../lib/types";
 
