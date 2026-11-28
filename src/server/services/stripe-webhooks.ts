@@ -6,7 +6,6 @@ import { plans } from "../../db/schema/billing";
 import * as nfseSchema from "../../db/schema/nfse";
 import { getEmailT } from "../../emails/i18n";
 import { createAppConfig } from "../../lib/config";
-import { getBillingService } from "../../services/billing";
 import { addCredits } from "../../services/credits";
 import { resolveForeignCurrencyAmount } from "../../services/currency-conversion";
 import {
