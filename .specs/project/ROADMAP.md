@@ -35,7 +35,7 @@
 - [x] Document expand/contract migration and restore precautions.
 - [x] Block account deletion when financial/fiscal ledger records exist.
 - [x] Document the unresolved legal retention/anonymization decision.
-- [x] Replace stale Trigger.dev assumptions with Cloudflare Workflows.
+- [x] Replace obsolete background-job provider assumptions with Cloudflare Workflows.
 - [x] Add a documentation command checker and correct package script references.
 - [ ] Apply branch protection and required reviewers in GitHub Settings.
 - [ ] Run the staging E2E journey with real staging-only resources and secrets.
