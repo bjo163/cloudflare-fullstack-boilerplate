@@ -1,4 +1,5 @@
 import { applyD1Migrations, type D1Migration, env } from "cloudflare:test";
+import * as billingSchema from "@server/db/schema/billing";
 import {
 	parseStagingSeedPasswords,
 	STAGING_SEED_EMAILS,
@@ -11,7 +12,6 @@ import {
 } from "@server/lib/auth-security";
 import type { AppEnv } from "@server/lib/types";
 import { userRouter } from "@server/routers/trpc/user";
-import * as billingSchema from "@server/db/schema/billing";
 import { betterAuth } from "better-auth";
 import { drizzle } from "drizzle-orm/d1";
 import {
@@ -57,9 +57,17 @@ const request = (path: string, body: unknown, ip?: string) =>
 beforeAll(() => applyD1Migrations(db, bindings.AUTH_TEST_MIGRATIONS));
 beforeEach(async () => {
 	await db.batch(
-		["session", "account", "credit_transactions", "subscriptions", "invoices", "nfse_records", "user", "verification", "auth_rate_limits"].map(
-			(table) => db.prepare(`DELETE FROM ${table}`),
-		),
+		[
+			"session",
+			"account",
+			"credit_transactions",
+			"subscriptions",
+			"invoices",
+			"nfse_records",
+			"user",
+			"verification",
+			"auth_rate_limits",
+		].map((table) => db.prepare(`DELETE FROM ${table}`)),
 	);
 });
 afterEach(() => vi.restoreAllMocks());

@@ -13,17 +13,17 @@ A reusable SaaS starter built on Cloudflare Workers. It extracts the recurring i
 
 The source tree contains the core implementations for Phases 1–8. This means the code and route/service structure are present; it does **not** certify production configuration, provider credentials, remote migrations, or end-to-end behavior.
 
-| Area | Source status | Remaining proof |
-| --- | --- | --- |
-| Worker/API and SPA foundation | Implemented | Validate local and deployed routes |
-| Authentication and account lifecycle | Implemented | Staging Turnstile/OAuth/email/session tests |
-| Stripe subscription and credit ledger | Implemented | End-to-end test-mode Checkout and webhook replay |
-| Invoice management | Implemented | Verify PDF, email, export, and duplicate delivery |
-| NFSe | Implemented with Cloudflare Workflows | Fiscal Nacional staging verification |
-| Transactional email | Implemented with Cloudflare Email binding | Verify sender domain, delivery, SPF/DKIM/DMARC |
-| API keys and observability | Source present | Verify real secrets, dashboards, and alert routes |
-| Internationalization | Locale files and i18n tooling present | Coverage and language-switcher acceptance |
-| Staging/production | Wrangler environment blocks present | Actual resource IDs, secrets, custom domains, and provider setup |
+| Area                                  | Source status                             | Remaining proof                                                  |
+| ------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Worker/API and SPA foundation         | Implemented                               | Validate local and deployed routes                               |
+| Authentication and account lifecycle  | Implemented                               | Staging Turnstile/OAuth/email/session tests                      |
+| Stripe subscription and credit ledger | Implemented                               | End-to-end test-mode Checkout and webhook replay                 |
+| Invoice management                    | Implemented                               | Verify PDF, email, export, and duplicate delivery                |
+| NFSe                                  | Implemented with Cloudflare Workflows     | Fiscal Nacional staging verification                             |
+| Transactional email                   | Implemented with Cloudflare Email binding | Verify sender domain, delivery, SPF/DKIM/DMARC                   |
+| API keys and observability            | Source present                            | Verify real secrets, dashboards, and alert routes                |
+| Internationalization                  | Locale files and i18n tooling present     | Coverage and language-switcher acceptance                        |
+| Staging/production                    | Wrangler environment blocks present       | Actual resource IDs, secrets, custom domains, and provider setup |
 
 ## Architecture decisions
 

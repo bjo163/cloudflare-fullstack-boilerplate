@@ -21,30 +21,34 @@ import type { DBInstance } from "../db";
 import type { AppEnv } from "../lib/types";
 
 export async function ensureWorkflowInstance(
-  workflow: AppEnv["NFSE_WORKFLOW"],
-  id: string,
-  params: Record<string, string>,
+	workflow: AppEnv["NFSE_WORKFLOW"],
+	id: string,
+	params: Record<string, string>,
 ): Promise<"created" | "restarted" | "active" | "complete"> {
-  try {
-    await workflow.create({ id, params });
-    return "created";
-  } catch (error) {
-    if (!(error instanceof Error) || !error.message.includes("(instance.already_exists)")) throw error;
-    const instance = await workflow.get(id);
-    const state = await instance.status();
-    if (state.status === "errored" || state.status === "terminated") {
-      await instance.restart();
-      return "restarted";
-    }
-    if (state.status === "complete") return "complete";
-    return "active";
-  }
+	try {
+		await workflow.create({ id, params });
+		return "created";
+	} catch (error) {
+		if (
+			!(error instanceof Error) ||
+			!error.message.includes("(instance.already_exists)")
+		)
+			throw error;
+		const instance = await workflow.get(id);
+		const state = await instance.status();
+		if (state.status === "errored" || state.status === "terminated") {
+			await instance.restart();
+			return "restarted";
+		}
+		if (state.status === "complete") return "complete";
+		return "active";
+	}
 }
 
 export async function processStripeWebhookEvent(
-  event: Stripe.Event,
-  db: DBInstance,
-  env: AppEnv,
+	event: Stripe.Event,
+	db: DBInstance,
+	env: AppEnv,
 ): Promise<void> {
 	const planPriceMap: Record<string, Array<string | undefined>> = {
 		starter: [env.STRIPE_PRICE_STARTER, env.STRIPE_PRICE_STARTER_ANNUAL],
@@ -52,10 +56,7 @@ export async function processStripeWebhookEvent(
 			env.STRIPE_PRICE_PROFESSIONAL,
 			env.STRIPE_PRICE_PROFESSIONAL_ANNUAL,
 		],
-		business: [
-			env.STRIPE_PRICE_BUSINESS,
-			env.STRIPE_PRICE_BUSINESS_ANNUAL,
-		],
+		business: [env.STRIPE_PRICE_BUSINESS, env.STRIPE_PRICE_BUSINESS_ANNUAL],
 		agency: [env.STRIPE_PRICE_AGENCY, env.STRIPE_PRICE_AGENCY_ANNUAL],
 	};
 
@@ -112,8 +113,10 @@ export async function processStripeWebhookEvent(
 					creditsToGrant,
 					"subscription_grant",
 					`${plan?.name ?? "Starter"} plan monthly credits`,
-						typeof session.payment_intent === "string" ? session.payment_intent : undefined,
-						`stripe:checkout-session:${session.id}:subscription-credit`,
+					typeof session.payment_intent === "string"
+						? session.payment_intent
+						: undefined,
+					`stripe:checkout-session:${session.id}:subscription-credit`,
 				);
 
 				// Referral reward qualifies on the first successful subscription
@@ -129,15 +132,15 @@ export async function processStripeWebhookEvent(
 					.toLowerCase();
 				if (paymentIdentity) {
 					await processReferralReward(db, {
-							referredUserId: userId,
-							paymentIdentity,
-							stripePaymentIntentId:
-								typeof session.payment_intent === "string"
-									? session.payment_intent
-									: null,
-						}).catch((err) =>
-							console.error("[referral] reward processing failed", err),
-						);
+						referredUserId: userId,
+						paymentIdentity,
+						stripePaymentIntentId:
+							typeof session.payment_intent === "string"
+								? session.payment_intent
+								: null,
+					}).catch((err) =>
+						console.error("[referral] reward processing failed", err),
+					);
 				}
 			}
 			break;
@@ -161,34 +164,34 @@ export async function processStripeWebhookEvent(
 				.where(eq(billingSchema.subscriptions.userId, userId));
 
 			await (async () => {
-					try {
-						const appCfg = createAppConfig(env);
-						const [prefs, owner, locale] = await Promise.all([
-							getNotificationPrefs(db, userId),
-							db
-								.select({ email: authSchema.user.email })
-								.from(authSchema.user)
-								.where(eq(authSchema.user.id, userId))
-								.get(),
-							getUserLocale(db, userId),
-						]);
-						if (owner?.email && prefs.notifySubscriptionChanged) {
-							const t = getEmailT(locale);
-							const msg = subscription.cancel_at_period_end
-								? t.subscriptionChanged.cancelAtPeriodEnd
-								: t.subscriptionChanged.statusChanged(subscription.status);
-							await sendSubscriptionChangedEmail(
-								env,
-								appCfg,
-								owner.email,
-								msg,
-								locale,
-							);
-						}
-					} catch (e) {
-						console.error("[email] subscription.updated", e);
+				try {
+					const appCfg = createAppConfig(env);
+					const [prefs, owner, locale] = await Promise.all([
+						getNotificationPrefs(db, userId),
+						db
+							.select({ email: authSchema.user.email })
+							.from(authSchema.user)
+							.where(eq(authSchema.user.id, userId))
+							.get(),
+						getUserLocale(db, userId),
+					]);
+					if (owner?.email && prefs.notifySubscriptionChanged) {
+						const t = getEmailT(locale);
+						const msg = subscription.cancel_at_period_end
+							? t.subscriptionChanged.cancelAtPeriodEnd
+							: t.subscriptionChanged.statusChanged(subscription.status);
+						await sendSubscriptionChangedEmail(
+							env,
+							appCfg,
+							owner.email,
+							msg,
+							locale,
+						);
 					}
-				})();
+				} catch (e) {
+					console.error("[email] subscription.updated", e);
+				}
+			})();
 			break;
 		}
 
@@ -210,31 +213,31 @@ export async function processStripeWebhookEvent(
 				.where(eq(billingSchema.subscriptions.userId, userId));
 
 			await (async () => {
-					try {
-						const appCfg = createAppConfig(env);
-						const [prefs, owner, locale] = await Promise.all([
-							getNotificationPrefs(db, userId),
-							db
-								.select({ email: authSchema.user.email })
-								.from(authSchema.user)
-								.where(eq(authSchema.user.id, userId))
-								.get(),
-							getUserLocale(db, userId),
-						]);
-						if (owner?.email && prefs.notifySubscriptionChanged) {
-							const t = getEmailT(locale);
-							await sendSubscriptionChangedEmail(
-								env,
-								appCfg,
-								owner.email,
-								t.subscriptionChanged.deleted,
-								locale,
-							);
-						}
-					} catch (e) {
-						console.error("[email] subscription.deleted", e);
+				try {
+					const appCfg = createAppConfig(env);
+					const [prefs, owner, locale] = await Promise.all([
+						getNotificationPrefs(db, userId),
+						db
+							.select({ email: authSchema.user.email })
+							.from(authSchema.user)
+							.where(eq(authSchema.user.id, userId))
+							.get(),
+						getUserLocale(db, userId),
+					]);
+					if (owner?.email && prefs.notifySubscriptionChanged) {
+						const t = getEmailT(locale);
+						await sendSubscriptionChangedEmail(
+							env,
+							appCfg,
+							owner.email,
+							t.subscriptionChanged.deleted,
+							locale,
+						);
 					}
-				})();
+				} catch (e) {
+					console.error("[email] subscription.deleted", e);
+				}
+			})();
 			break;
 		}
 
@@ -260,8 +263,8 @@ export async function processStripeWebhookEvent(
 							plan.creditsPerMonth,
 							"subscription_grant",
 							`${plan.name} plan renewal credits`,
-								undefined,
-								`stripe:invoice:${stripeInvoice.id}:renewal-credit`,
+							undefined,
+							`stripe:invoice:${stripeInvoice.id}:renewal-credit`,
 						);
 					}
 				}
@@ -333,78 +336,90 @@ export async function processStripeWebhookEvent(
 					// Queue NFSe generation through a durable Cloudflare Workflow before this event is acknowledged.
 					const nfseRecordId = `nfse-${invoice.id}`;
 					await (async () => {
-							try {
-								const appCfg = createAppConfig(env);
-								const planMeta = plans.find((p) => p.id === sub.plan);
-								const [prefs, owner, locale] = await Promise.all([
-									getNotificationPrefs(db, sub.userId),
-									db
-										.select({ email: authSchema.user.email })
-										.from(authSchema.user)
-										.where(eq(authSchema.user.id, sub.userId))
-										.get(),
-									getUserLocale(db, sub.userId),
-								]);
+						try {
+							const appCfg = createAppConfig(env);
+							const planMeta = plans.find((p) => p.id === sub.plan);
+							const [prefs, owner, locale] = await Promise.all([
+								getNotificationPrefs(db, sub.userId),
+								db
+									.select({ email: authSchema.user.email })
+									.from(authSchema.user)
+									.where(eq(authSchema.user.id, sub.userId))
+									.get(),
+								getUserLocale(db, sub.userId),
+							]);
 
-								if (owner?.email && prefs.notifyPaymentReceipt) {
-									await sendPaymentReceiptEmail(
-										env,
-										appCfg,
-										owner.email,
-										invoice.amountTotal,
-										invoice.currency,
-										planMeta?.name,
+							if (owner?.email && prefs.notifyPaymentReceipt) {
+								await sendPaymentReceiptEmail(
+									env,
+									appCfg,
+									owner.email,
+									invoice.amountTotal,
+									invoice.currency,
+									planMeta?.name,
+									locale,
+								);
+							}
+							if (invoice.customerEmail && prefs.notifyInvoice) {
+								await sendInvoiceNotificationEmail(
+									env,
+									appCfg,
+									invoice.customerEmail,
+									{
+										invoiceNumber: invoice.number,
+										amountCents: invoice.amountTotal,
+										currency: invoice.currency,
+										invoiceId: invoice.id,
 										locale,
-									);
-								}
-								if (invoice.customerEmail && prefs.notifyInvoice) {
-									await sendInvoiceNotificationEmail(
-										env,
-										appCfg,
-										invoice.customerEmail,
-										{
-											invoiceNumber: invoice.number,
-											amountCents: invoice.amountTotal,
-											currency: invoice.currency,
-											invoiceId: invoice.id,
-											locale,
-										},
-									);
-								}
-							} catch (err) {
-								console.error("[email] invoice.payment_succeeded", err);
+									},
+								);
 							}
+						} catch (err) {
+							console.error("[email] invoice.payment_succeeded", err);
+						}
 
-							try {
-								// NFSe is optional (Brazilian fiscal invoicing) — skip
-								// entirely when not configured so billing never depends on it.
-								if (!env.FISCAL_NACIONAL_API_KEY) return;
+						try {
+							// NFSe is optional (Brazilian fiscal invoicing) — skip
+							// entirely when not configured so billing never depends on it.
+							if (!env.FISCAL_NACIONAL_API_KEY) return;
 
-								// Only queue NFSe once per invoice — guards against
-								// duplicate fiscal documents if this block runs twice.
-								const existingNfse = await db
-										.select({ id: nfseSchema.nfseRecords.id, status: nfseSchema.nfseRecords.status })
-										.from(nfseSchema.nfseRecords)
-										.where(eq(nfseSchema.nfseRecords.invoiceId, invoice.id))
-										.get();
+							// Only queue NFSe once per invoice — guards against
+							// duplicate fiscal documents if this block runs twice.
+							const existingNfse = await db
+								.select({
+									id: nfseSchema.nfseRecords.id,
+									status: nfseSchema.nfseRecords.status,
+								})
+								.from(nfseSchema.nfseRecords)
+								.where(eq(nfseSchema.nfseRecords.invoiceId, invoice.id))
+								.get();
 
-									if (!existingNfse) {
-										await db.insert(nfseSchema.nfseRecords).values({
-											id: nfseRecordId,
-											invoiceId: invoice.id,
-											userId: sub.userId,
-											status: "pending",
-										}).onConflictDoNothing();
-									}
-									const dispatchId = existingNfse?.id ?? nfseRecordId;
-									if (existingNfse?.status !== "issued" && existingNfse?.status !== "invoice_only") {
-										await ensureWorkflowInstance(env.NFSE_WORKFLOW, dispatchId, { invoiceId: invoice.id, nfseRecordId: dispatchId });
-									}
-							} catch (err) {
-								console.error("[nfse] Failed to queue NFSe task:", err);
-									throw err;
+							if (!existingNfse) {
+								await db
+									.insert(nfseSchema.nfseRecords)
+									.values({
+										id: nfseRecordId,
+										invoiceId: invoice.id,
+										userId: sub.userId,
+										status: "pending",
+									})
+									.onConflictDoNothing();
 							}
-						})();
+							const dispatchId = existingNfse?.id ?? nfseRecordId;
+							if (
+								existingNfse?.status !== "issued" &&
+								existingNfse?.status !== "invoice_only"
+							) {
+								await ensureWorkflowInstance(env.NFSE_WORKFLOW, dispatchId, {
+									invoiceId: invoice.id,
+									nfseRecordId: dispatchId,
+								});
+							}
+						} catch (err) {
+							console.error("[nfse] Failed to queue NFSe task:", err);
+							throw err;
+						}
+					})();
 				}
 			}
 			break;
@@ -413,5 +428,4 @@ export async function processStripeWebhookEvent(
 		default:
 			break;
 	}
-
 }

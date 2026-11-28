@@ -38,19 +38,19 @@ flowchart LR
 
 ## Included capabilities
 
-| Area | Included |
-| --- | --- |
+| Area           | Included                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------- |
 | Authentication | Email/password, email OTP, Google and GitHub OAuth, verification, password reset, Turnstile |
-| Dashboard | Profile, settings, admin area, responsive layouts, onboarding |
-| Billing | Stripe subscriptions, Checkout, Customer Portal, credit balance and ledger |
-| Invoices | Stripe invoice ingestion, internal invoice numbers, PDF and CSV flows |
-| Fiscal | Optional Fiscal Nacional NFSe integration with Workflow processing |
-| Email | Cloudflare Email binding and transactional templates |
-| API keys | Create/revoke, hashed key storage, one-time secret display |
-| Observability | Sentry, PostHog, Cloudflare Worker observability |
-| i18n | English, Brazilian Portuguese, and Spanish locale resources |
-| Testing | Vitest with Cloudflare Workers test pool |
-| CI/CD | Shared quality gate, D1 schema checks, and gated production deployment |
+| Dashboard      | Profile, settings, admin area, responsive layouts, onboarding                               |
+| Billing        | Stripe subscriptions, Checkout, Customer Portal, credit balance and ledger                  |
+| Invoices       | Stripe invoice ingestion, internal invoice numbers, PDF and CSV flows                       |
+| Fiscal         | Optional Fiscal Nacional NFSe integration with Workflow processing                          |
+| Email          | Cloudflare Email binding and transactional templates                                        |
+| API keys       | Create/revoke, hashed key storage, one-time secret display                                  |
+| Observability  | Sentry, PostHog, Cloudflare Worker observability                                            |
+| i18n           | English, Brazilian Portuguese, and Spanish locale resources                                 |
+| Testing        | Vitest with Cloudflare Workers test pool                                                    |
+| CI/CD          | Shared quality gate, D1 schema checks, and gated production deployment                      |
 
 ## Quick start
 
@@ -87,10 +87,10 @@ bun run db:seed:local
 
 The fixed sample accounts documented below are for local development only. Never reuse their passwords in staging or production.
 
-| Email | Password | Plan |
-| --- | --- | --- |
+| Email               | Password     | Plan         |
+| ------------------- | ------------ | ------------ |
 | `admin@example.com` | `Admin1234!` | Professional |
-| `user@example.com` | `User1234!` | Free |
+| `user@example.com`  | `User1234!`  | Free         |
 
 ### 5. Start the app
 
@@ -114,32 +114,32 @@ Copy the signing secret printed by the CLI into `.dev.vars` as `STRIPE_WEBHOOK_S
 
 ### Quality
 
-| Command | Purpose |
-| --- | --- |
-| `bun run check` | Biome lint, format, and static checks |
-| `bun run type-check` | TypeScript project check |
-| `bun run test` | Vitest unit/integration suite |
-| `bun run docs:check` | Check documented package commands and key integration paths |
-| `bun run build:production` | Type-check and production Vite build |
+| Command                    | Purpose                                                     |
+| -------------------------- | ----------------------------------------------------------- |
+| `bun run check`            | Biome lint, format, and static checks                       |
+| `bun run type-check`       | TypeScript project check                                    |
+| `bun run test`             | Vitest unit/integration suite                               |
+| `bun run docs:check`       | Check documented package commands and key integration paths |
+| `bun run build:production` | Type-check and production Vite build                        |
 
 ### Database
 
-| Command | Purpose |
-| --- | --- |
-| `bun run db:generate` | Generate Drizzle SQL migration and snapshot |
-| `bun run db:migrate:local` | Apply migrations to local D1 |
-| `bun run db:migrate:staging` | Apply migrations to staging D1 |
-| `bun run db:migrate:production` | Apply migrations to production D1 |
-| `bun run db:seed:local` | Seed local development data |
-| `bun run db:seed:staging` | Seed staging with operator-supplied password values |
+| Command                         | Purpose                                             |
+| ------------------------------- | --------------------------------------------------- |
+| `bun run db:generate`           | Generate Drizzle SQL migration and snapshot         |
+| `bun run db:migrate:local`      | Apply migrations to local D1                        |
+| `bun run db:migrate:staging`    | Apply migrations to staging D1                      |
+| `bun run db:migrate:production` | Apply migrations to production D1                   |
+| `bun run db:seed:local`         | Seed local development data                         |
+| `bun run db:seed:staging`       | Seed staging with operator-supplied password values |
 
 ### Build and deploy
 
-| Command | Purpose |
-| --- | --- |
-| `bun run build:staging` | Build staging assets |
-| `bun run build:production` | Build production assets |
-| `bun run cf:deploy:staging` | Build and deploy staging |
+| Command                        | Purpose                                                                                |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| `bun run build:staging`        | Build staging assets                                                                   |
+| `bun run build:production`     | Build production assets                                                                |
+| `bun run cf:deploy:staging`    | Build and deploy staging                                                               |
 | `bun run cf:deploy:production` | Build and deploy production locally; use the gated GitHub workflow for normal releases |
 
 ### Secret management
@@ -163,24 +163,24 @@ The scheduled recovery job revisits stale `received`, `processing`, and `failed`
 
 ## Documentation
 
-| Document | Purpose |
-| --- | --- |
-| [Deployment](./docs/DEPLOYMENT.md) | Local, staging, production, secrets, and release sequence |
-| [Database migrations](./docs/DATABASE_MIGRATIONS.md) | D1 migration strategy and Time Travel recovery |
-| [Financial data retention](./docs/FINANCIAL_DATA_RETENTION.md) | Account deletion guard and pending policy decisions |
-| [Staging E2E runbook](./docs/E2E_STAGING_RUNBOOK.md) | Authentication, billing, webhook, invoice, and NFSe verification |
-| [Release gates](./docs/RELEASE_GATES.md) | Quality gate and required GitHub repository settings |
-| [Stripe setup](./docs/STRIPE_SETUP.md) | Products, prices, webhooks, and test mode |
-| [Email setup](./docs/EMAIL_SETUP.md) | Cloudflare Email, DNS, SPF/DKIM/DMARC |
-| [NFSe setup](./docs/NFSE_SETUP.md) | Fiscal Nacional integration |
+| Document                                                       | Purpose                                                          |
+| -------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [Deployment](./docs/DEPLOYMENT.md)                             | Local, staging, production, secrets, and release sequence        |
+| [Database migrations](./docs/DATABASE_MIGRATIONS.md)           | D1 migration strategy and Time Travel recovery                   |
+| [Financial data retention](./docs/FINANCIAL_DATA_RETENTION.md) | Account deletion guard and pending policy decisions              |
+| [Staging E2E runbook](./docs/E2E_STAGING_RUNBOOK.md)           | Authentication, billing, webhook, invoice, and NFSe verification |
+| [Release gates](./docs/RELEASE_GATES.md)                       | Quality gate and required GitHub repository settings             |
+| [Stripe setup](./docs/STRIPE_SETUP.md)                         | Products, prices, webhooks, and test mode                        |
+| [Email setup](./docs/EMAIL_SETUP.md)                           | Cloudflare Email, DNS, SPF/DKIM/DMARC                            |
+| [NFSe setup](./docs/NFSE_SETUP.md)                             | Fiscal Nacional integration                                      |
 
 ## CI/CD
 
-| Workflow | Trigger | Behavior |
-| --- | --- | --- |
-| `ci.yml` | Push to `main` | Calls the reusable Quality Gate |
-| `pr-checks.yml` | Pull request to `main` | Calls the same Quality Gate |
-| `quality-gate.yml` | Reusable | Lint/format, TypeScript, build, tests, D1 schema drift, docs, secret hygiene |
+| Workflow                | Trigger                                     | Behavior                                                                                  |
+| ----------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `ci.yml`                | Push to `main`                              | Calls the reusable Quality Gate                                                           |
+| `pr-checks.yml`         | Pull request to `main`                      | Calls the same Quality Gate                                                               |
+| `quality-gate.yml`      | Reusable                                    | Lint/format, TypeScript, build, tests, D1 schema drift, docs, secret hygiene              |
 | `deploy-production.yml` | Push to `main` or manual dispatch on `main` | Requires Quality Gate, records D1 bookmark, applies migrations, deploys the same revision |
 
 Production deployment needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Optional observability secrets include `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`.

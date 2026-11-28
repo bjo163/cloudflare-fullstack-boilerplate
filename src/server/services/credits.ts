@@ -33,48 +33,77 @@ export async function hasEnoughCredits(
 }
 
 export async function addCredits(
-  db: DBInstance,
-  userId: string,
-  amount: number,
-  type: schema.NewCreditTransaction["type"],
-  description: string,
-  stripePaymentIntentId?: string,
-  idempotencyKey?: string,
+	db: DBInstance,
+	userId: string,
+	amount: number,
+	type: schema.NewCreditTransaction["type"],
+	description: string,
+	stripePaymentIntentId?: string,
+	idempotencyKey?: string,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    const id = nanoid();
-    if (idempotencyKey) {
-      const claim = await tx.insert(schema.creditTransactions).values({
-        id, userId, amount, type, description,
-        stripePaymentIntentId: stripePaymentIntentId ?? null,
-        idempotencyKey, balanceAfter: 0,
-      }).onConflictDoNothing().returning({ id: schema.creditTransactions.id });
-      if (claim.length === 0) return;
-    }
-    const sub = await tx.select({ userId: schema.subscriptions.userId })
-      .from(schema.subscriptions).where(eq(schema.subscriptions.userId, userId)).get();
-    if (!sub) {
-      await tx.insert(schema.subscriptions).values({
-        id: nanoid(), userId, stripeCustomerId: "", creditBalance: amount,
-      });
-    } else {
-      await tx.update(schema.subscriptions)
-        .set({ creditBalance: sql`credit_balance + ${amount}`, updatedAt: new Date() })
-        .where(eq(schema.subscriptions.userId, userId));
-    }
-    const current = await tx.select({ balance: schema.subscriptions.creditBalance })
-      .from(schema.subscriptions).where(eq(schema.subscriptions.userId, userId)).get();
-    const balanceAfter = current?.balance ?? amount;
-    if (idempotencyKey) {
-      await tx.update(schema.creditTransactions).set({ balanceAfter })
-        .where(eq(schema.creditTransactions.id, id));
-    } else {
-      await tx.insert(schema.creditTransactions).values({
-        id, userId, amount, type, description,
-        stripePaymentIntentId: stripePaymentIntentId ?? null, balanceAfter,
-      });
-    }
-  });
+	await db.transaction(async (tx) => {
+		const id = nanoid();
+		if (idempotencyKey) {
+			const claim = await tx
+				.insert(schema.creditTransactions)
+				.values({
+					id,
+					userId,
+					amount,
+					type,
+					description,
+					stripePaymentIntentId: stripePaymentIntentId ?? null,
+					idempotencyKey,
+					balanceAfter: 0,
+				})
+				.onConflictDoNothing()
+				.returning({ id: schema.creditTransactions.id });
+			if (claim.length === 0) return;
+		}
+		const sub = await tx
+			.select({ userId: schema.subscriptions.userId })
+			.from(schema.subscriptions)
+			.where(eq(schema.subscriptions.userId, userId))
+			.get();
+		if (!sub) {
+			await tx.insert(schema.subscriptions).values({
+				id: nanoid(),
+				userId,
+				stripeCustomerId: "",
+				creditBalance: amount,
+			});
+		} else {
+			await tx
+				.update(schema.subscriptions)
+				.set({
+					creditBalance: sql`credit_balance + ${amount}`,
+					updatedAt: new Date(),
+				})
+				.where(eq(schema.subscriptions.userId, userId));
+		}
+		const current = await tx
+			.select({ balance: schema.subscriptions.creditBalance })
+			.from(schema.subscriptions)
+			.where(eq(schema.subscriptions.userId, userId))
+			.get();
+		const balanceAfter = current?.balance ?? amount;
+		if (idempotencyKey) {
+			await tx
+				.update(schema.creditTransactions)
+				.set({ balanceAfter })
+				.where(eq(schema.creditTransactions.id, id));
+		} else {
+			await tx.insert(schema.creditTransactions).values({
+				id,
+				userId,
+				amount,
+				type,
+				description,
+				stripePaymentIntentId: stripePaymentIntentId ?? null,
+				balanceAfter,
+			});
+		}
+	});
 }
 
 export async function deductCredits(

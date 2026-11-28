@@ -99,38 +99,38 @@ export async function createInvoiceFromStripe(
 		await withInvoiceNumberRetry(
 			(number) =>
 				db.transaction(async (tx) => {
-				await tx.insert(invoiceSchema.invoices).values({
-					id,
-					userId: input.userId,
-					number,
-					stripeInvoiceId: input.stripeInvoiceId,
-					status: input.paidAt ? "paid" : "issued",
-					currency: input.currency.toUpperCase(),
-					amountSubtotal: input.amountSubtotal,
-					amountTax: input.amountTax,
-					amountTotal: input.amountTotal,
-					description: input.description,
-					customerName: input.customerName,
-					customerEmail: input.customerEmail,
-					foreignCurrencyCode: input.foreignCurrencyCode ?? null,
-					foreignCurrencyAmount: input.foreignCurrencyAmount ?? null,
-					customerCountryIso2: input.customerCountryIso2 ?? null,
-					issuedAt: now,
-					paidAt: input.paidAt,
-				});
+					await tx.insert(invoiceSchema.invoices).values({
+						id,
+						userId: input.userId,
+						number,
+						stripeInvoiceId: input.stripeInvoiceId,
+						status: input.paidAt ? "paid" : "issued",
+						currency: input.currency.toUpperCase(),
+						amountSubtotal: input.amountSubtotal,
+						amountTax: input.amountTax,
+						amountTotal: input.amountTotal,
+						description: input.description,
+						customerName: input.customerName,
+						customerEmail: input.customerEmail,
+						foreignCurrencyCode: input.foreignCurrencyCode ?? null,
+						foreignCurrencyAmount: input.foreignCurrencyAmount ?? null,
+						customerCountryIso2: input.customerCountryIso2 ?? null,
+						issuedAt: now,
+						paidAt: input.paidAt,
+					});
 
-				if (input.lines.length > 0) {
-					await tx.insert(invoiceSchema.invoiceItems).values(
-						input.lines.map((line) => ({
-							id: nanoid(),
-							invoiceId: id,
-							description: line.description,
-							quantity: line.quantity,
-							unitAmount: line.unitAmount,
-							total: line.total,
-						})),
-					);
-				}
+					if (input.lines.length > 0) {
+						await tx.insert(invoiceSchema.invoiceItems).values(
+							input.lines.map((line) => ({
+								id: nanoid(),
+								invoiceId: id,
+								description: line.description,
+								quantity: line.quantity,
+								unitAmount: line.unitAmount,
+								total: line.total,
+							})),
+						);
+					}
 				}),
 			() => generateInvoiceNumber(db),
 		);

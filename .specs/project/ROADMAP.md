@@ -6,17 +6,17 @@
 
 ## Phase status
 
-| Phase | Scope | Repository status |
-| --- | --- | --- |
-| 1 | Foundation, Worker, Hono, D1, Drizzle, Vite | Implemented in source |
-| 2 | Better Auth pages and dashboard shell | Implemented in source |
-| 3 | Stripe billing, subscription, credits | Implemented in source; webhook idempotency hardening on branch |
-| 4 | Invoice management and export | Implemented in source; duplicate invoice recovery on branch |
-| 5 | NFSe integration | Implemented with Cloudflare Workflows; staging provider proof pending |
-| 6 | Transactional email | Implemented with Cloudflare Email binding; sender-domain proof pending |
-| 7 | API keys, monitoring, tests, release controls | Implemented in source; shared release gate on branch |
-| 8 | i18n | Locale resources/tooling present; translation coverage acceptance pending |
-| 9 | Staging and production verification | Partially configured; real resource IDs and provider secrets are owner prerequisites |
+| Phase | Scope                                         | Repository status                                                                    |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 1     | Foundation, Worker, Hono, D1, Drizzle, Vite   | Implemented in source                                                                |
+| 2     | Better Auth pages and dashboard shell         | Implemented in source                                                                |
+| 3     | Stripe billing, subscription, credits         | Implemented in source; webhook idempotency hardening on branch                       |
+| 4     | Invoice management and export                 | Implemented in source; duplicate invoice recovery on branch                          |
+| 5     | NFSe integration                              | Implemented with Cloudflare Workflows; staging provider proof pending                |
+| 6     | Transactional email                           | Implemented with Cloudflare Email binding; sender-domain proof pending               |
+| 7     | API keys, monitoring, tests, release controls | Implemented in source; shared release gate on branch                                 |
+| 8     | i18n                                          | Locale resources/tooling present; translation coverage acceptance pending            |
+| 9     | Staging and production verification           | Partially configured; real resource IDs and provider secrets are owner prerequisites |
 
 ## NOW — P0 reliability and correctness
 

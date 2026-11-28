@@ -105,7 +105,9 @@ export const userRouter = router({
 				ctx.db
 					.select({ id: billingSchema.creditTransactions.id })
 					.from(billingSchema.creditTransactions)
-					.where(eq(billingSchema.creditTransactions.userId, ctx.session.userId))
+					.where(
+						eq(billingSchema.creditTransactions.userId, ctx.session.userId),
+					)
 					.get(),
 			]);
 			if (invoice || nfseRecord || creditTransaction) {

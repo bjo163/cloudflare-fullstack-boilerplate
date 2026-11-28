@@ -119,8 +119,16 @@
 	],
 	// Cloudflare Workflows
 	"workflows": [
-		{ "name": "nfse-generation", "binding": "NFSE_WORKFLOW", "class_name": "NfseGenerationWorkflow" },
-		{ "name": "stripe-webhook-processing", "binding": "STRIPE_WEBHOOK_WORKFLOW", "class_name": "StripeWebhookWorkflow" }
+		{
+			"name": "nfse-generation",
+			"binding": "NFSE_WORKFLOW",
+			"class_name": "NfseGenerationWorkflow"
+		},
+		{
+			"name": "stripe-webhook-processing",
+			"binding": "STRIPE_WEBHOOK_WORKFLOW",
+			"class_name": "StripeWebhookWorkflow"
+		}
 	],
 	// Secrets are managed via `wrangler secret put NAME`
 	// NEVER hardcode secrets here. See .dev.vars.example for the full list.
@@ -221,8 +229,16 @@
 				}
 			],
 			"workflows": [
-				{ "name": "nfse-generation-staging", "binding": "NFSE_WORKFLOW", "class_name": "NfseGenerationWorkflow" },
-				{ "name": "stripe-webhook-processing-staging", "binding": "STRIPE_WEBHOOK_WORKFLOW", "class_name": "StripeWebhookWorkflow" }
+				{
+					"name": "nfse-generation-staging",
+					"binding": "NFSE_WORKFLOW",
+					"class_name": "NfseGenerationWorkflow"
+				},
+				{
+					"name": "stripe-webhook-processing-staging",
+					"binding": "STRIPE_WEBHOOK_WORKFLOW",
+					"class_name": "StripeWebhookWorkflow"
+				}
 			]
 			// Staging secrets: `wrangler secret put NAME --env staging`
 		},
@@ -253,11 +269,22 @@
 				}
 			],
 			"r2_buckets": [
-				{ "binding": "STORAGE", "bucket_name": "cf-boilerplate-storage-staging" }
+				{
+					"binding": "STORAGE",
+					"bucket_name": "cf-boilerplate-storage-staging"
+				}
 			],
 			"workflows": [
-				{ "name": "nfse-generation-local", "binding": "NFSE_WORKFLOW", "class_name": "NfseGenerationWorkflow" },
-				{ "name": "stripe-webhook-processing-local", "binding": "STRIPE_WEBHOOK_WORKFLOW", "class_name": "StripeWebhookWorkflow" }
+				{
+					"name": "nfse-generation-local",
+					"binding": "NFSE_WORKFLOW",
+					"class_name": "NfseGenerationWorkflow"
+				},
+				{
+					"name": "stripe-webhook-processing-local",
+					"binding": "STRIPE_WEBHOOK_WORKFLOW",
+					"class_name": "StripeWebhookWorkflow"
+				}
 			],
 			"vars": {
 				"ENVIRONMENT": "development",
