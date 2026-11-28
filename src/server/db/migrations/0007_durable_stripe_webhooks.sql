@@ -18,4 +18,6 @@ CREATE INDEX `webhook_events_object_type_idx` ON `webhook_events` (`object_id`, 
 --> statement-breakpoint
 ALTER TABLE `credit_transactions` ADD `idempotency_key` text;
 --> statement-breakpoint
+ALTER TABLE `credit_transactions` ADD `is_applied` integer NOT NULL DEFAULT 1;
+--> statement-breakpoint
 CREATE UNIQUE INDEX `credit_transactions_idempotency_key_unique` ON `credit_transactions` (`idempotency_key`);
