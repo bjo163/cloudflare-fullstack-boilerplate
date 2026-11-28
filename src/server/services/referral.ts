@@ -145,17 +145,12 @@ export async function processReferralReward(
 		.from(schema.referrals)
 		.where(eq(schema.referrals.referredUserId, params.referredUserId))
 		.get();
-
 	if (!referral || referral.status === "rejected") return { status: "none" };
-
-	// Already paid out (idempotency): a reward row exists for this referral.
 	const existingReward = await db
 		.select({ id: schema.referralRewards.id })
 		.from(schema.referralRewards)
 		.where(eq(schema.referralRewards.referralId, referral.id))
 		.get();
-	if (existingReward) return { status: "already_rewarded" };
-
 	const markRejected = async (reason: string) => {
 		await db
 			.update(schema.referrals)
@@ -166,69 +161,64 @@ export async function processReferralReward(
 			})
 			.where(eq(schema.referrals.id, referral.id));
 	};
-
-	// Duplicate-payment-identity: the same paying identity may only ever generate
-	// a single referral reward across the whole program.
-	const dupIdentity = await db
-		.select({ id: schema.referralRewards.id })
-		.from(schema.referralRewards)
-		.where(eq(schema.referralRewards.paymentIdentity, params.paymentIdentity))
-		.get();
-	if (dupIdentity) {
-		await markRejected("duplicate_payment_identity");
-		return { status: "rejected", reason: "duplicate_payment_identity" };
-	}
-
-	// Monthly cap: count this referrer's rewards in the current calendar month.
-	const monthStart = new Date();
-	monthStart.setUTCDate(1);
-	monthStart.setUTCHours(0, 0, 0, 0);
-	const monthlyRow = await db
-		.select({ count: sql<number>`count(*)` })
-		.from(schema.referralRewards)
-		.where(
-			and(
-				eq(schema.referralRewards.referrerUserId, referral.referrerUserId),
-				gte(schema.referralRewards.createdAt, monthStart),
-			),
-		)
-		.get();
-
-	const decision = evaluateReferralReward({
-		referrerUserId: referral.referrerUserId,
-		referredUserId: referral.referredUserId,
-		monthlyRewardCount: monthlyRow?.count ?? 0,
-	});
-	if (!decision.ok) {
-		await markRejected(decision.reason);
-		return { status: "rejected", reason: decision.reason };
-	}
-
-	// Insert the idempotent reward record first. The unique constraints on
-	// `referralId` and `paymentIdentity` make this the source of truth; if a
-	// concurrent run beat us here, nothing is inserted and we stop.
-	const rewardInserted = await db
-		.insert(schema.referralRewards)
-		.values({
-			id: crypto.randomUUID(),
-			referralId: referral.id,
+	if (!existingReward) {
+		const duplicateIdentity = await db
+			.select({ id: schema.referralRewards.id })
+			.from(schema.referralRewards)
+			.where(eq(schema.referralRewards.paymentIdentity, params.paymentIdentity))
+			.get();
+		if (duplicateIdentity) {
+			await markRejected("duplicate_payment_identity");
+			return { status: "rejected", reason: "duplicate_payment_identity" };
+		}
+		const monthStart = new Date();
+		monthStart.setUTCDate(1);
+		monthStart.setUTCHours(0, 0, 0, 0);
+		const monthlyRow = await db
+			.select({ count: sql<number>`count(*)` })
+			.from(schema.referralRewards)
+			.where(
+				and(
+					eq(schema.referralRewards.referrerUserId, referral.referrerUserId),
+					gte(schema.referralRewards.createdAt, monthStart),
+				),
+			)
+			.get();
+		const decision = evaluateReferralReward({
 			referrerUserId: referral.referrerUserId,
 			referredUserId: referral.referredUserId,
-			referrerCredits: REFERRER_REWARD_CREDITS,
-			referredCredits: REFERRED_REWARD_CREDITS,
-			paymentIdentity: params.paymentIdentity,
-			stripePaymentIntentId: params.stripePaymentIntentId ?? null,
-		})
-		.onConflictDoNothing()
-		.returning({ id: schema.referralRewards.id });
-
-	if (!rewardInserted[0]) return { status: "already_rewarded" };
-
-	await db
-		.update(schema.referrals)
-		.set({ status: "rewarded", rejectionReason: null, updatedAt: new Date() })
-		.where(eq(schema.referrals.id, referral.id));
-
+			monthlyRewardCount: monthlyRow?.count ?? 0,
+		});
+		if (!decision.ok) {
+			await markRejected(decision.reason);
+			return { status: "rejected", reason: decision.reason };
+		}
+		const insertedReward = await db
+			.insert(schema.referralRewards)
+			.values({
+				id: crypto.randomUUID(),
+				referralId: referral.id,
+				referrerUserId: referral.referrerUserId,
+				referredUserId: referral.referredUserId,
+				referrerCredits: REFERRER_REWARD_CREDITS,
+				referredCredits: REFERRED_REWARD_CREDITS,
+				paymentIdentity: params.paymentIdentity,
+				stripePaymentIntentId: params.stripePaymentIntentId ?? null,
+			})
+			.onConflictDoNothing()
+			.returning({ id: schema.referralRewards.id });
+		if (insertedReward.length === 0) {
+			const sameReferralReward = await db
+				.select({ id: schema.referralRewards.id })
+				.from(schema.referralRewards)
+				.where(eq(schema.referralRewards.referralId, referral.id))
+				.get();
+			if (!sameReferralReward) {
+				await markRejected("duplicate_payment_identity");
+				return { status: "rejected", reason: "duplicate_payment_identity" };
+			}
+		}
+	}
 	await addCredits(
 		db,
 		referral.referrerUserId,
@@ -236,6 +226,7 @@ export async function processReferralReward(
 		"referral",
 		"Referral reward — a friend you invited subscribed",
 		params.stripePaymentIntentId ?? undefined,
+		`referral:${referral.id}:referrer`,
 	);
 	await addCredits(
 		db,
@@ -244,9 +235,15 @@ export async function processReferralReward(
 		"referral",
 		"Referral bonus — welcome credits from your invite",
 		params.stripePaymentIntentId ?? undefined,
+		`referral:${referral.id}:referred`,
 	);
-
-	return { status: "rewarded", referrerUserId: referral.referrerUserId };
+	await db
+		.update(schema.referrals)
+		.set({ status: "rewarded", rejectionReason: null, updatedAt: new Date() })
+		.where(eq(schema.referrals.id, referral.id));
+	return existingReward
+		? { status: "already_rewarded" }
+		: { status: "rewarded", referrerUserId: referral.referrerUserId };
 }
 
 export interface ReferralDashboard {

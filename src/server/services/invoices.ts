@@ -95,44 +95,54 @@ export async function createInvoiceFromStripe(
 	const now = new Date();
 	const id = nanoid();
 
-	await withInvoiceNumberRetry(
-		(number) =>
-			db.transaction(async (tx) => {
-				await tx.insert(invoiceSchema.invoices).values({
-					id,
-					userId: input.userId,
-					number,
-					stripeInvoiceId: input.stripeInvoiceId,
-					status: input.paidAt ? "paid" : "issued",
-					currency: input.currency.toUpperCase(),
-					amountSubtotal: input.amountSubtotal,
-					amountTax: input.amountTax,
-					amountTotal: input.amountTotal,
-					description: input.description,
-					customerName: input.customerName,
-					customerEmail: input.customerEmail,
-					foreignCurrencyCode: input.foreignCurrencyCode ?? null,
-					foreignCurrencyAmount: input.foreignCurrencyAmount ?? null,
-					customerCountryIso2: input.customerCountryIso2 ?? null,
-					issuedAt: now,
-					paidAt: input.paidAt,
-				});
+	try {
+		await withInvoiceNumberRetry(
+			(number) =>
+				db.transaction(async (tx) => {
+					await tx.insert(invoiceSchema.invoices).values({
+						id,
+						userId: input.userId,
+						number,
+						stripeInvoiceId: input.stripeInvoiceId,
+						status: input.paidAt ? "paid" : "issued",
+						currency: input.currency.toUpperCase(),
+						amountSubtotal: input.amountSubtotal,
+						amountTax: input.amountTax,
+						amountTotal: input.amountTotal,
+						description: input.description,
+						customerName: input.customerName,
+						customerEmail: input.customerEmail,
+						foreignCurrencyCode: input.foreignCurrencyCode ?? null,
+						foreignCurrencyAmount: input.foreignCurrencyAmount ?? null,
+						customerCountryIso2: input.customerCountryIso2 ?? null,
+						issuedAt: now,
+						paidAt: input.paidAt,
+					});
 
-				if (input.lines.length > 0) {
-					await tx.insert(invoiceSchema.invoiceItems).values(
-						input.lines.map((line) => ({
-							id: nanoid(),
-							invoiceId: id,
-							description: line.description,
-							quantity: line.quantity,
-							unitAmount: line.unitAmount,
-							total: line.total,
-						})),
-					);
-				}
-			}),
-		() => generateInvoiceNumber(db),
-	);
+					if (input.lines.length > 0) {
+						await tx.insert(invoiceSchema.invoiceItems).values(
+							input.lines.map((line) => ({
+								id: nanoid(),
+								invoiceId: id,
+								description: line.description,
+								quantity: line.quantity,
+								unitAmount: line.unitAmount,
+								total: line.total,
+							})),
+						);
+					}
+				}),
+			() => generateInvoiceNumber(db),
+		);
+	} catch (error) {
+		const racedInvoice = await db
+			.select()
+			.from(invoiceSchema.invoices)
+			.where(eq(invoiceSchema.invoices.stripeInvoiceId, input.stripeInvoiceId))
+			.get();
+		if (racedInvoice) return racedInvoice;
+		throw error;
+	}
 
 	const created = await db
 		.select()

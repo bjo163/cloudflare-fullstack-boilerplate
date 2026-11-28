@@ -24,6 +24,7 @@ import sessionMiddleware from "./middlewares/sessionMiddleware";
 import { appRouter } from "./routers";
 import { restApiRouter } from "./routers/rest";
 import { runScheduledCleanup } from "./services/cron-cleanup";
+import { retryFailedStripeWebhookEvents } from "./services/stripe-webhook-inbox";
 
 const app = new Hono<AppBindings>({ strict: false });
 
@@ -212,14 +213,20 @@ const scheduled = async (
 	console.log(`[CRON] ${controller.cron} at ${new Date().toISOString()}`);
 	try {
 		const db = initDb(env);
-		await runScheduledCleanup(db);
-	} catch (e) {
-		console.error("[CRON] cleanup failed:", e);
+		if (controller.cron === "*/15 * * * *") {
+			await retryFailedStripeWebhookEvents(db, env.STRIPE_WEBHOOK_WORKFLOW);
+		} else {
+			await runScheduledCleanup(db);
+			await retryFailedStripeWebhookEvents(db, env.STRIPE_WEBHOOK_WORKFLOW);
+		}
+	} catch (error) {
+		console.error("[CRON] scheduled maintenance failed:", error);
 	}
 };
 
 export type AppType = typeof app;
 export { NfseGenerationWorkflow } from "./workflows/nfse-generation";
+export { StripeWebhookWorkflow } from "./workflows/stripe-webhook";
 
 const workerHandler: ExportedHandler<AppBindings["Bindings"]> = {
 	// Reuse the instrumented fetch so withSentry does not wrap it twice.

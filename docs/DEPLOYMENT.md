@@ -1,127 +1,134 @@
 # Deployment guide
 
-Step-by-step deploy for **production** and **staging** on Cloudflare Workers (API + SPA assets).
+This guide describes deployment of the Hono API and React SPA to Cloudflare Workers. Use separate resource IDs, secrets, and provider credentials for local, staging, and production.
 
 ## Prerequisites
 
-- Cloudflare account and `wrangler login`
-- Stripe account (products/prices created — see [STRIPE_SETUP.md](./STRIPE_SETUP.md))
-- Optional: [Sentry](https://sentry.io) project for Workers + React, [PostHog](https://posthog.com) project for product analytics
-- Optional: Fiscal Nacional API key for NFSe — see [NFSE_SETUP.md](./NFSE_SETUP.md)
+- Cloudflare account with Wrangler access.
+- Stripe test-mode and production products/prices as appropriate.
+- Turnstile site key and secret for non-local environments.
+- Cloudflare Email sender domain configured for transactional mail.
+- Optional Sentry and PostHog projects.
+- Optional Fiscal Nacional staging/production credentials for NFSe.
 
 ## 1. Provision resources
 
-From the repo root:
+From the repository root:
 
 ```bash
-chmod +x scripts/setup.sh
 bash scripts/setup.sh
 ```
 
-Paste returned **database IDs** and **KV namespace IDs** into `wrangler.jsonc` for the default (production) block and `env.staging`.
+Copy the returned D1 database and KV namespace IDs into the correct root/staging blocks in `wrangler.jsonc`. Provision the Workflow bindings and R2 buckets described by the same file. Do not deploy while any environment still contains a `<TO_BE_PROVISIONED>` placeholder.
 
-## 2. D1 migrations
+## 2. Configure environment-specific secrets
 
-**Local**
+Local development:
 
 ```bash
-bun db:migrate
+cp .dev.vars.example .dev.vars
 ```
 
-**Staging (remote D1)**
+Staging and production:
 
 ```bash
-bun db:migrate:staging
-```
-
-**Production**
-
-```bash
-bun db:migrate:prod
-```
-
-## 3. Secrets
-
-- **Local:** copy `.dev.vars.example` → `.dev.vars` and fill values (never commit).
-- **Staging/production:** put secrets with Wrangler:
-
-```bash
+cp .env.staging.example .env.staging
+cp .env.production.example .env.production
 bash scripts/upload-secrets.sh staging
-# production: edit the script env or use wrangler secret put NAME without --env staging
+bash scripts/upload-secrets.sh production
 ```
 
-See `.dev.vars.example` for the full list (`BETTER_AUTH_SECRET`, Stripe, `FISCAL_NACIONAL_API_KEY`, `TRIGGER_API_KEY`, `INTERNAL_API_KEY`, optional `SENTRY_DSN`).
+The upload script reads only `.env.staging` or `.env.production` for the selected target. It does not read a generic `.env`. Review each file before upload. Never commit real environment files.
 
-## 4. Non-secret config
+Server secrets include `BETTER_AUTH_SECRET`, the required OAuth client secrets, `STRIPE_API_KEY`, `STRIPE_WEBHOOK_SECRET`, and `TURNSTILE_SECRET_KEY`. `FISCAL_NACIONAL_API_KEY` is required only when NFSe is enabled. `SENTRY_DSN` is optional.
 
-In `wrangler.jsonc`, set:
+The following are build-time client settings, not Worker secrets: `VITE_SENTRY_DSN`, `VITE_POSTHOG_KEY`, `VITE_POSTHOG_HOST`, and `VITE_TURNSTILE_SITE_KEY`.
 
-- `routes` / custom domains for your zone
-- `vars.APP_URL`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`
-- Stripe product and price IDs (`STRIPE_PRODUCT_*`, `STRIPE_PRICE_*`)
+## 3. Non-secret configuration
 
-## 5. Client environment (Vite)
+In `wrangler.jsonc`, configure:
 
-For Sentry browser and PostHog, set at **build time** (e.g. in CI or a root `.env` file used by Vite):
+- `routes` and custom domains for the app and API hosts;
+- `APP_URL`, `BETTER_AUTH_URL`, `TRUSTED_ORIGINS`, and sender address;
+- Stripe product/price IDs for each environment;
+- D1, KV, R2, Email, NFSe Workflow, and Stripe webhook Workflow bindings.
 
-| Variable            | Purpose                                                             |
-| ------------------- | ------------------------------------------------------------------- |
-| `VITE_SENTRY_DSN`   | Browser errors (optional)                                           |
-| `VITE_POSTHOG_KEY`  | PostHog project API key (optional)                                  |
-| `VITE_POSTHOG_HOST` | Default `https://us.i.posthog.com` (EU: `https://eu.i.posthog.com`) |
+## 4. Apply migrations
 
-`CLOUDFLARE_ENVIRONMENT` is set by `build:staging` / `build:production` scripts.
-
-## 6. Sentry source maps (optional)
-
-In CI or locally when releasing:
+Local:
 
 ```bash
-export SENTRY_AUTH_TOKEN=...
-export SENTRY_ORG=your-org
-export SENTRY_PROJECT=your-project
-bun run build:production
+bun run db:migrate:local
 ```
 
-The Vite plugin uploads source maps when those variables are present.
-
-## 7. Build and deploy
-
-**Staging**
+Staging:
 
 ```bash
+bun run db:migrate:staging
+```
+
+Production:
+
+```bash
+bun run db:migrate:production
+```
+
+For production, the normal release path is the GitHub Actions deploy workflow. It waits for the reusable Quality Gate, captures a D1 Time Travel bookmark, applies the reviewed migration, and deploys the same commit SHA. See [DATABASE_MIGRATIONS.md](./DATABASE_MIGRATIONS.md) for the required expand/contract and recovery procedure.
+
+## 5. Build and deploy staging
+
+```bash
+bun run build:staging
 bun run cf:deploy:staging
 ```
 
-**Production**
+The deploy script already runs the staging build; the separate build command is useful when validating assets before deployment. Seed staging only with operator-supplied unique passwords:
 
 ```bash
-bun run cf:deploy
+STAGING_SEED_PASSWORDS='{"admin@example.com":"<unique-password-1>","user@example.com":"<unique-password-2>","pro@example.com":"<unique-password-3>","business@example.com":"<unique-password-4>","agency@example.com":"<unique-password-5>"}' bun run db:seed:staging
 ```
 
-## 8. Trigger.dev
+Use distinct strong values and do not paste real passwords into shell history or CI logs. Review [AUTH-REMEDIATION.md](./security-audit/AUTH-REMEDIATION.md) before running the staging seed.
 
-Deploy tasks after API is up:
+## 6. Stripe webhook endpoint
+
+Configure Stripe to send events to:
+
+```text
+https://api.yourdomain.com/api/v1/webhooks/stripe
+```
+
+For local Stripe CLI testing:
 
 ```bash
-bun run trigger:deploy
-# or staging:
-bun run trigger:deploy:staging
+stripe listen --forward-to http://localhost:5173/api/v1/webhooks/stripe
 ```
 
-## 9. Verification checklist
+The webhook is signature-verified and stored in the D1 inbox before it is queued to the Stripe Workflow. The NFSe Workflow is dispatched from the successful-invoice processing path when the Fiscal Nacional key is configured.
 
-- Open app URL → login/register works
-- `/api/v1/health` returns `ok`
-- Stripe webhook receives events (Stripe CLI or dashboard)
-- Optional: send a test email after enabling Cloudflare Email for your domain
+## 7. Verify deployment
 
-## 10. Cron
+- App host loads the React SPA and login/register routes.
+- `/api/v1/health` returns an `ok` status.
+- `/api/v1/webhooks/stripe` accepts a valid test-mode webhook and rejects an invalid signature.
+- A Stripe test payment creates one subscription/credit grant and one internal invoice.
+- D1 `webhook_events` records progress to `processed`.
+- If enabled, NFSe Workflow reaches the expected terminal status and available XML/PDF artifacts are stored.
+- Transactional email and observability events arrive in their configured providers.
 
-Workers cron is configured in `wrangler.jsonc` (`0 6 * * *` UTC). The handler deletes expired Better Auth `verification` and `session` rows.
+Use [E2E_STAGING_RUNBOOK.md](./E2E_STAGING_RUNBOOK.md) for the full test journey. Do not use production customer data for staging verification.
+
+## 8. Scheduled maintenance
+
+Wrangler configures two cron triggers:
+
+- `0 6 * * *` UTC: remove expired Better Auth verification/session rows and expired auth rate limits.
+- `*/15 * * * *`: retry stale Stripe webhook inbox records.
 
 ## Troubleshooting
 
-- **Empty Worker or 500 on first deploy:** ensure `dist/client` exists — deploy scripts run `build` first.
-- **OAuth redirects wrong:** `BETTER_AUTH_URL` must match the origin users hit (see dual dev server note in README).
-- _*tRPC 404 on api.* domain:_* by design, tRPC is app-origin only in production; REST is on the API host.
+- **Empty Worker or 500 on first deploy:** verify `dist/client` exists and the Worker assets directory matches Wrangler configuration.
+- **OAuth redirect mismatch:** `BETTER_AUTH_URL` must match the origin used by the browser.
+- **tRPC 404 on the API host:** tRPC is app-origin only by design; use the app host for dashboard calls.
+- **Webhook signature failure:** use the signing secret for the exact Stripe endpoint/environment and preserve the raw request body.
+- **Workflow dispatch failure:** check the D1 inbox status and Workflow instance; the scheduled recovery path retries stale failures.

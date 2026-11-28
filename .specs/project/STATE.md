@@ -1,102 +1,63 @@
 # Project State — Cloudflare SaaS Boilerplate
 
-## Current Phase
+**Last reconciled:** 2026-11-28  
+**Reference baseline audited:** `main` at `5e04069047f252b03fb8c80b21f052130e4856f3`  
+**Implementation branch:** `codex/p0-p2-webhook-release-hardening`  
+**Release status:** Not production-verified. All remote staging/production checks remain owner-operated.
 
-**Phase 8 — i18n** (or **Phase 9 — Staging verification** in parallel per [docs/TODO.md](../../docs/TODO.md))
+## Product vision
 
-## Completed Phases
+A reusable SaaS starter built on Cloudflare Workers. It extracts the recurring infrastructure needed by a new SaaS product: authentication, dashboard, subscriptions, credit ledger, invoices, email, API keys, observability, i18n, and optional Brazilian NFSe generation.
 
-- ✅ Phase 1: Foundation
-- ✅ Phase 2: Auth Pages & Dashboard Shell
-- ✅ Phase 3: Billing & Subscriptions
-- ✅ Phase 4: Invoice Management
-- ✅ Phase 5: NFSe Integration
-- ✅ Phase 6: Email System
-- ✅ Phase 7: Production Readiness
+## Current repository status
 
-## Key Decisions
+The source tree contains the core implementations for Phases 1–8. This means the code and route/service structure are present; it does **not** certify production configuration, provider credentials, remote migrations, or end-to-end behavior.
 
-### Architecture
+| Area                                  | Source status                             | Remaining proof                                                  |
+| ------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- |
+| Worker/API and SPA foundation         | Implemented                               | Validate local and deployed routes                               |
+| Authentication and account lifecycle  | Implemented                               | Staging Turnstile/OAuth/email/session tests                      |
+| Stripe subscription and credit ledger | Implemented                               | End-to-end test-mode Checkout and webhook replay                 |
+| Invoice management                    | Implemented                               | Verify PDF, email, export, and duplicate delivery                |
+| NFSe                                  | Implemented with Cloudflare Workflows     | Fiscal Nacional staging verification                             |
+| Transactional email                   | Implemented with Cloudflare Email binding | Verify sender domain, delivery, SPF/DKIM/DMARC                   |
+| API keys and observability            | Source present                            | Verify real secrets, dashboards, and alert routes                |
+| Internationalization                  | Locale files and i18n tooling present     | Coverage and language-switcher acceptance                        |
+| Staging/production                    | Wrangler environment blocks present       | Actual resource IDs, secrets, custom domains, and provider setup |
 
-- **Decision:** Single Cloudflare Worker serves both API (Hono) and frontend (Assets binding)
-  - _Rationale:_ Proven in llmgenerator production. Simplifies deployment. `run_worker_first: true` ensures API routes hit the Worker before Assets fallback.
+## Architecture decisions
 
-- **Decision:** tRPC for dashboard API, REST for webhooks and external API
-  - _Rationale:_ Type safety wins for dashboard; REST required for Stripe webhooks and Trigger.dev callbacks.
+- **Runtime:** one Cloudflare Worker serves Hono routes and the React SPA through Workers Assets.
+- **Database:** D1 with Drizzle and versioned SQL migrations.
+- **Authentication:** Better Auth with D1-backed identity/session lifecycle.
+- **Internal dashboard API:** tRPC; external/webhook endpoints: REST.
+- **Long-running work:** Cloudflare Workflows. NFSe generation already uses a Workflow; the P0–P2 branch adds a durable Stripe webhook Workflow with a D1 inbox.
+- **Frontend:** React 19, TanStack Router, TanStack Query, i18next, Tailwind CSS.
+- **Billing:** Stripe subscriptions and a credit ledger. All externally retried grants must use stable idempotency keys.
+- **Fiscal records:** invoice and NFSe data are retained pending an approved retention/anonymization policy.
 
-- **Decision:** Better Auth over custom auth
-  - _Rationale:_ Already battle-tested in llmgenerator with Cloudflare D1 + KV adapters. Supports email OTP + OAuth out of the box.
+## Active implementation branch
 
-- **Decision:** Trigger.dev for NFSe generation (not Cloudflare Queues)
-  - _Rationale:_ NFSe polling requires long waits (up to several minutes). Trigger.dev checkpointing handles this cleanly. Workers' 50ms CPU limit makes polling impossible inline.
+The branch `codex/p0-p2-webhook-release-hardening` contains the P0–P2 remediation proposal:
 
-- **Decision:** Cloudflare Email Service
-  - _Rationale:_ Native Workers binding, no API key needed for basic sending, tighter Cloudflare integration.
+- Correct Stripe route under `/api/v1/webhooks/stripe`.
+- Durable webhook inbox states: received, processing, processed, failed.
+- Workflow retries and scheduled recovery for abandoned inbox records.
+- Stable credit-grant idempotency keys and invoice duplicate recovery.
+- NFSe workflow dispatch is awaited and can restart an existing failed Workflow instance.
+- Account deletion is blocked when invoice, NFSe, or credit-ledger records exist.
+- Shared CI/PR/deploy Quality Gate and D1 Time Travel pre-migration bookmark capture.
+- Documentation, migration safety, retention, and staging E2E runbooks.
 
-### Frontend
+This branch is not merged. Its GitHub Actions results must be inspected before merge.
 
-- **Decision:** shadcn/ui New York style, slate base color
-  - _Rationale:_ Matches fastapi-boilerplate-frontend config. New York style is more polished than default.
+## Open owner decisions and blockers
 
-- **Decision:** TanStack Router with file-based routing
-  - _Rationale:_ Type-safe, code splitting, route guards. Already used in llmgenerator.
+1. **GitHub repository controls:** `main` was observed as unprotected. An owner with Settings access must require PR review, up-to-date branches, and the Quality Gate check; see [RELEASE_GATES.md](../../docs/RELEASE_GATES.md).
+2. **Financial/fiscal retention:** legal retention periods and anonymization policy require owner approval and Brazilian counsel. Until then, the deletion guard remains fail-closed; see [FINANCIAL_DATA_RETENTION.md](../../docs/FINANCIAL_DATA_RETENTION.md).
+3. **Staging credentials/resources:** Cloudflare resource IDs, Turnstile, Stripe test-mode keys/prices, email sender, and Fiscal Nacional staging credentials require owner provisioning.
+4. **Production proof:** do not claim release readiness until staging journeys, migration preflight, actual deploy, health checks, and monitoring have evidence.
 
-- **Decision:** TanStack Form for complex forms, React Hook Form for simple ones
-  - _Rationale:_ TanStack Form for multi-step or highly validated forms; RHF for quick forms with Zod.
+## Next continuation point
 
-### Database
-
-- **Decision:** Drizzle ORM over Prisma
-  - _Rationale:_ Drizzle works natively with D1. Prisma requires edge adapter and adds significant bundle size.
-
-- **Decision:** Separate schema files per domain
-  - _Rationale:_ auth.ts, billing.ts, invoices.ts, nfse.ts, settings.ts — easier to maintain.
-
-### NFSe
-
-- **Decision:** Fiscal Nacional as NFSe provider
-  - _Rationale:_ Same provider as llmgenerator. Unified API across municipalities. Already has `FISCAL_NACIONAL_API_KEY` secret pattern.
-
-## Open Questions
-
-- [ ] Should company_settings be per-user or per-account (multi-tenant future)?
-  - **Current assumption:** Per-user (single-tenant boilerplate)
-- [ ] Credit system included from day one or optional?
-  - **Current assumption:** Included (billing schema has credit_transactions)
-- [ ] PDF generation: HTML template in Worker or use a PDF library?
-  - **Current assumption:** Simple HTML → stored in R2. No external PDF service.
-
-## Dependencies (External Services Required)
-
-| Service              | Env Var                                | Required For    |
-| -------------------- | -------------------------------------- | --------------- |
-| Cloudflare Account   | wrangler login                         | All             |
-| Google Cloud (OAuth) | BETTER_AUTH_GOOGLE_*                   | OAuth login     |
-| GitHub OAuth App     | BETTER_AUTH_GITHUB_*                   | OAuth login     |
-| Stripe               | STRIPE_API_KEY + STRIPE_WEBHOOK_SECRET | Billing         |
-| Fiscal Nacional      | FISCAL_NACIONAL_API_KEY                | NFSe            |
-| Trigger.dev          | TRIGGER_API_KEY                        | Background jobs |
-| Sentry               | SENTRY_DSN                             | Error tracking  |
-| PostHog              | POSTHOG_KEY                            | Analytics       |
-
-## Blockers
-
-None yet.
-
-## Lessons (from llmgenerator)
-
-- Run both `bun dev` and `bun cf:dev` together — OAuth won't work with Vite-only
-- Always run `bun cf:typegen` after wrangler.jsonc changes
-- Use `.dev.vars` for local secrets, never commit
-- Drizzle Studio requires local DB to be touched first: `bun db:touch`
-- Trigger.dev tasks need `.env` sourced before `bunx trigger.dev@latest dev`
-- Better Auth session in KV requires `SESSION_KV` binding, not `LLMS_KV`
-- Stripe webhook: use `timingSafeEqual` for signature validation, never string compare
-- NFSe: always test in `staging` environment first (Fiscal Nacional has sandbox mode)
-
-## Preferences
-
-- Use `bun` over `npm` for all package commands
-- Use `??` (nullish coalescing) not `||`
-- No `any`, no `as unknown as T` casts
-- Avoid redundant code comments
+After this branch's CI completes, review all failed checks and fix them before merge. Then apply GitHub branch protection manually, provision staging resources/secrets, execute [E2E_STAGING_RUNBOOK.md](../../docs/E2E_STAGING_RUNBOOK.md), and only then schedule a production release.

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# upload-secrets.sh — Upload secrets from .env to Wrangler using the bulk secrets API
+# upload-secrets.sh — Upload secrets from environment-specific .env.<environment> files to Wrangler using the bulk secrets API
 # Usage: bash scripts/upload-secrets.sh [staging|production]
 #
-# Reads UPPER_SNAKE_CASE keys from .env and uploads them in a single bulk request
+# Reads UPPER_SNAKE_CASE keys from environment-specific .env.<environment> files and uploads them in a single bulk request
 # via `wrangler secret bulk`. Requires jq.
 
 set -euo pipefail
@@ -14,9 +14,9 @@ if [ "$ENV" != "staging" ] && [ "$ENV" != "production" ]; then
   exit 1
 fi
 
-ENV_FILE=".env"
+ENV_FILE=".env.${ENV}"
 if [ ! -f "$ENV_FILE" ]; then
-  echo "Error: $ENV_FILE not found. Copy .dev.vars.example → .env and fill in values."
+  echo "Error: $ENV_FILE not found. Copy .env.staging.example or .env.production.example to the matching .env.<environment> file."
   exit 1
 fi
 
@@ -39,8 +39,7 @@ SECRETS=(
   STRIPE_API_KEY
   STRIPE_WEBHOOK_SECRET
   FISCAL_NACIONAL_API_KEY
-  TRIGGER_API_KEY
-  INTERNAL_API_KEY
+  TURNSTILE_SECRET_KEY
   SENTRY_DSN
 )
 
@@ -51,7 +50,7 @@ uploaded=0
 skipped=0
 
 for secret in "${SECRETS[@]}"; do
-  value=$(grep -E "^${secret}=" "$ENV_FILE" | head -n1 | cut -d'=' -f2- | tr -d '"' | tr -d "'")
+  value=$(grep -E "^${secret}=" "$ENV_FILE" | head -n1 | cut -d'=' -f2- | tr -d '"' | tr -d "'" || true)
   if [ -z "$value" ]; then
     echo "  SKIP   $secret (empty)"
     ((skipped++)) || true

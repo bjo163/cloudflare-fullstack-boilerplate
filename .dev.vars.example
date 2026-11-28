@@ -28,9 +28,8 @@ STRIPE_WEBHOOK_SECRET=whsec_...
 # NFSe (Fiscal Nacional — use staging env)
 FISCAL_NACIONAL_API_KEY=
 
-# Trigger.dev
-TRIGGER_API_KEY=tr_dev_...
-INTERNAL_API_KEY=random-secret-for-trigger-callbacks
+# Cloudflare Turnstile (required outside local development)
+TURNSTILE_SECRET_KEY=
 
 # Observability (optional for local Worker)
 SENTRY_DSN=

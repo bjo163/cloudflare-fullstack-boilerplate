@@ -38,12 +38,12 @@
 		"db:seed:staging": "bun src/server/db/seeds/seed-staging.ts",
 		"db:reset": "wrangler d1 execute cf-boilerplate-local --env local --local --file=./src/server/db/seeds/reset.sql",
 		"db:studio": "drizzle-kit studio",
-		"secrets:upload": "bash scripts/upload-secrets.sh both",
 		"secrets:upload:staging": "bash scripts/upload-secrets.sh staging",
 		"secrets:upload:production": "bash scripts/upload-secrets.sh production",
 		"secrets:list:staging": "wrangler secret list --env staging",
 		"secrets:list:production": "wrangler secret list --env production",
-		"doctor": "npx react-doctor@latest"
+		"doctor": "npx react-doctor@latest",
+		"docs:check": "node scripts/check-docs.mjs"
 	},
 	"dependencies": {
 		"@base-ui/react": "^1.9.0",

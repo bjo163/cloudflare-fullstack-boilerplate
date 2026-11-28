@@ -1,4 +1,5 @@
 import { applyD1Migrations, type D1Migration, env } from "cloudflare:test";
+import * as billingSchema from "@server/db/schema/billing";
 import {
 	parseStagingSeedPasswords,
 	STAGING_SEED_EMAILS,
@@ -56,9 +57,17 @@ const request = (path: string, body: unknown, ip?: string) =>
 beforeAll(() => applyD1Migrations(db, bindings.AUTH_TEST_MIGRATIONS));
 beforeEach(async () => {
 	await db.batch(
-		["session", "account", "user", "verification", "auth_rate_limits"].map(
-			(table) => db.prepare(`DELETE FROM ${table}`),
-		),
+		[
+			"session",
+			"account",
+			"credit_transactions",
+			"subscriptions",
+			"invoices",
+			"nfse_records",
+			"user",
+			"verification",
+			"auth_rate_limits",
+		].map((table) => db.prepare(`DELETE FROM ${table}`)),
 	);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -375,6 +384,33 @@ describe("D1 verification and revocation", () => {
 			await auth.api.getSession({ headers: new Headers({ Cookie: cookie }) }),
 		).toBeNull();
 	});
+
+	it("blocks account deletion while financial records require retention", async () => {
+		const auth = await createOwner();
+		const cookie = await signIn(auth);
+		const active = await auth.api.getSession({ headers: cookie });
+		await drizzle(db).insert(billingSchema.creditTransactions).values({
+			id: "retained-credit-record",
+			userId: "owner",
+			amount: 25,
+			type: "purchase",
+			description: "Retention guard fixture",
+			balanceAfter: 25,
+		});
+		const caller = userRouter.createCaller({
+			db: drizzle(db),
+			env: testEnv,
+			headers: cookie,
+			session: active?.session ?? null,
+		});
+		await expect(caller.deleteAccount({})).rejects.toMatchObject({
+			code: "PRECONDITION_FAILED",
+		});
+		expect(
+			await db.prepare("SELECT id FROM user WHERE id = 'owner'").first(),
+		).not.toBeNull();
+	});
+
 	it("account deletion revokes other device cookies and removes the user", async () => {
 		const auth = await createOwner();
 		const first = await signIn(auth);

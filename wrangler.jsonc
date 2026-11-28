@@ -15,7 +15,7 @@
 	// Cron Triggers
 	"triggers": {
 		// Daily at 6 AM UTC — cleanup expired sessions, stale records
-		"crons": ["0 6 * * *"]
+		"crons": ["0 6 * * *", "*/15 * * * *"]
 	},
 	// Serve React SPA from Workers Assets
 	"assets": {
@@ -123,6 +123,11 @@
 			"name": "nfse-generation",
 			"binding": "NFSE_WORKFLOW",
 			"class_name": "NfseGenerationWorkflow"
+		},
+		{
+			"name": "stripe-webhook-processing",
+			"binding": "STRIPE_WEBHOOK_WORKFLOW",
+			"class_name": "StripeWebhookWorkflow"
 		}
 	],
 	// Secrets are managed via `wrangler secret put NAME`
@@ -154,7 +159,7 @@
 				"not_found_handling": "single-page-application"
 			},
 			"triggers": {
-				"crons": ["0 6 * * *"]
+				"crons": ["0 6 * * *", "*/15 * * * *"]
 			},
 			"routes": [
 				{
@@ -228,6 +233,11 @@
 					"name": "nfse-generation-staging",
 					"binding": "NFSE_WORKFLOW",
 					"class_name": "NfseGenerationWorkflow"
+				},
+				{
+					"name": "stripe-webhook-processing-staging",
+					"binding": "STRIPE_WEBHOOK_WORKFLOW",
+					"class_name": "StripeWebhookWorkflow"
 				}
 			]
 			// Staging secrets: `wrangler secret put NAME --env staging`
@@ -262,6 +272,18 @@
 				{
 					"binding": "STORAGE",
 					"bucket_name": "cf-boilerplate-storage-staging"
+				}
+			],
+			"workflows": [
+				{
+					"name": "nfse-generation-local",
+					"binding": "NFSE_WORKFLOW",
+					"class_name": "NfseGenerationWorkflow"
+				},
+				{
+					"name": "stripe-webhook-processing-local",
+					"binding": "STRIPE_WEBHOOK_WORKFLOW",
+					"class_name": "StripeWebhookWorkflow"
 				}
 			],
 			"vars": {

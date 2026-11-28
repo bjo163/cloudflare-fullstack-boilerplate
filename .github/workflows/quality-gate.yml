@@ -1,0 +1,115 @@
+name: Quality Gate
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Code Quality and Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout caller revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.17
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Lint, format, and static checks
+        run: bun run check
+      - name: Documentation consistency
+        run: bun run docs:check
+      - name: Type check
+        run: bun run type-check
+      - name: Production build
+        run: bun run build:production
+
+  database:
+    name: D1 Migration and Schema
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.17
+      - run: bun install --frozen-lockfile
+      - name: Apply migrations to disposable local D1
+        run: bun run db:migrate:local
+      - name: Check generated migration drift
+        run: |
+          bun run db:generate
+          git diff --exit-code -- src/server/db/migrations/
+
+  test:
+    name: Unit and Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.17
+      - run: bun install --frozen-lockfile
+      - name: Apply migrations and seed disposable local D1
+        run: |
+          bun run db:migrate:local
+          bun run db:seed:local
+      - name: Run tests
+        run: bun run test
+
+  security:
+    name: Repository Secret Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Check for exposed credentials and committed env files
+        shell: bash
+        run: |
+          set -euo pipefail
+          PATTERNS=(
+            "sk_live_[A-Za-z0-9]{20,}"
+            "sk_test_[A-Za-z0-9]{20,}"
+            "-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----"
+            "password[[:space:]]*=[[:space:]]*['\"][^'\"]{8,}"
+          )
+          for pattern in "${PATTERNS[@]}"; do
+            if grep -rn --include="*.ts" --include="*.tsx" --include="*.js" --include="*.mjs" -E "$pattern" src/ scripts/ 2>/dev/null | grep -vE 'seed|\.example'; then
+              echo "::error::Potential secret pattern found: $pattern"
+              exit 1
+            fi
+          done
+          if git ls-files | grep -E '(^|/)(\.dev\.vars|\.env|\.env\.(staging|production))$'; then
+            echo "::error::A real environment file is tracked by Git."
+            exit 1
+          fi
+          echo "Secret hygiene checks passed."
+
+  gate:
+    name: Quality Gate Passed
+    if: always()
+    needs: [quality, database, test, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every check to pass
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          DATABASE: ${{ needs.database.result }}
+          TEST: ${{ needs.test.result }}
+          SECURITY: ${{ needs.security.result }}
+        run: |
+          if [[ "$QUALITY" != "success" || "$DATABASE" != "success" || "$TEST" != "success" || "$SECURITY" != "success" ]]; then
+            echo "::error::Quality gate failed (quality=$QUALITY database=$DATABASE test=$TEST security=$SECURITY)"
+            exit 1
+          fi
+          echo "All release checks passed for $GITHUB_SHA."

@@ -32,6 +32,12 @@ export async function hasEnoughCredits(
 	return balance >= required;
 }
 
+/**
+ * D1 does not support interactive BEGIN/COMMIT transactions. The D1 batch API
+ * is the atomic boundary. An idempotency claim is inserted with is_applied=0,
+ * then the balance and ledger row are updated in the same batch. A duplicate
+ * key sees is_applied=1 and therefore cannot apply the balance twice.
+ */
 export async function addCredits(
 	db: DBInstance,
 	userId: string,
@@ -39,49 +45,69 @@ export async function addCredits(
 	type: schema.NewCreditTransaction["type"],
 	description: string,
 	stripePaymentIntentId?: string,
+	idempotencyKey?: string,
 ): Promise<void> {
-	await db.transaction(async (tx) => {
-		let sub = await tx
-			.select()
-			.from(schema.subscriptions)
-			.where(eq(schema.subscriptions.userId, userId))
-			.get();
+	const id = nanoid();
+	const key = idempotencyKey ?? `credit-grant:${id}`;
+	const now = new Date();
 
-		if (!sub) {
-			const newSub: schema.NewSubscription = {
-				id: nanoid(),
-				userId,
-				stripeCustomerId: "",
-				creditBalance: amount,
-			};
-			await tx.insert(schema.subscriptions).values(newSub);
-			sub = await tx
-				.select()
-				.from(schema.subscriptions)
-				.where(eq(schema.subscriptions.userId, userId))
-				.get();
-		} else {
-			await tx
-				.update(schema.subscriptions)
-				.set({
-					creditBalance: sql`credit_balance + ${amount}`,
-					updatedAt: new Date(),
-				})
-				.where(eq(schema.subscriptions.userId, userId));
-		}
-
-		const balanceAfter = (sub?.creditBalance ?? 0) + amount;
-
-		await tx.insert(schema.creditTransactions).values({
+	// Ensure a zero-balance row exists. This is idempotent and intentionally
+	// outside the D1 batch so the batch itself only contains ordered DML.
+	await db
+		.insert(schema.subscriptions)
+		.values({
 			id: nanoid(),
 			userId,
-			amount,
-			type,
-			description,
-			stripePaymentIntentId: stripePaymentIntentId ?? null,
-			balanceAfter,
-		});
-	});
+			stripeCustomerId: "",
+			creditBalance: 0,
+		})
+		.onConflictDoNothing();
+
+	await db.batch([
+		db
+			.insert(schema.creditTransactions)
+			.values({
+				id,
+				userId,
+				amount,
+				type,
+				description,
+				stripePaymentIntentId: stripePaymentIntentId ?? null,
+				idempotencyKey: key,
+				isApplied: false,
+				balanceAfter: 0,
+			})
+			.onConflictDoNothing(),
+		db
+			.update(schema.subscriptions)
+			.set({
+				creditBalance: sql`credit_balance + ${amount}`,
+				updatedAt: now,
+			})
+			.where(
+				and(
+					eq(schema.subscriptions.userId, userId),
+					sql`EXISTS (
+            SELECT 1 FROM credit_transactions
+            WHERE idempotency_key = ${key} AND is_applied = 0
+          )`,
+				),
+			),
+		db
+			.update(schema.creditTransactions)
+			.set({
+				balanceAfter: sql`(
+          SELECT credit_balance FROM subscriptions WHERE user_id = ${userId}
+        )`,
+				isApplied: true,
+			})
+			.where(
+				and(
+					eq(schema.creditTransactions.idempotencyKey, key),
+					eq(schema.creditTransactions.isApplied, false),
+				),
+			),
+	]);
 }
 
 export async function deductCredits(
@@ -93,74 +119,73 @@ export async function deductCredits(
 ): Promise<{ success: boolean; balanceAfter: number }> {
 	// Debit atomically with a guarded UPDATE so concurrent deductions cannot
 	// both read the same balance and overwrite each other (lost update). The
-	// `credit_balance >= amount` predicate ensures we never go negative, and the
-	// RETURNING clause gives us the authoritative post-debit balance.
+	// credit_balance >= amount predicate ensures we never go negative.
 	const balanceBefore = await getBalance(db, userId);
 
-	const { newBalance, applied } = await db.transaction(async (tx) => {
-		const updated = await tx
-			.update(schema.subscriptions)
-			.set({
-				creditBalance: sql`credit_balance - ${amount}`,
-				updatedAt: new Date(),
-			})
-			.where(
-				and(
-					eq(schema.subscriptions.userId, userId),
-					gte(schema.subscriptions.creditBalance, amount),
-				),
-			)
-			.returning({ creditBalance: schema.subscriptions.creditBalance });
-
-		const row = updated[0];
-		if (!row) {
-			// Not enough credits (or no subscription row) — nothing was debited.
-			return { newBalance: balanceBefore, applied: false };
-		}
-
-		await tx.insert(schema.creditTransactions).values({
-			id: nanoid(),
-			userId,
-			amount: -amount,
-			type: "usage",
-			description,
-			balanceAfter: row.creditBalance,
-		});
-
-		return { newBalance: row.creditBalance, applied: true };
-	});
+	const { newBalance, applied } = await db
+		.batch([
+			db
+				.update(schema.subscriptions)
+				.set({
+					creditBalance: sql`credit_balance - ${amount}`,
+					updatedAt: new Date(),
+				})
+				.where(
+					and(
+						eq(schema.subscriptions.userId, userId),
+						gte(schema.subscriptions.creditBalance, amount),
+					),
+				)
+				.returning({ creditBalance: schema.subscriptions.creditBalance }),
+			db
+				.insert(schema.creditTransactions)
+				.values({
+					id: nanoid(),
+					userId,
+					amount: -amount,
+					type: "usage",
+					description,
+					balanceAfter: sql`(
+          SELECT credit_balance FROM subscriptions WHERE user_id = ${userId}
+        )`,
+				})
+				.select(),
+		])
+		.then(([updated]) => ({
+			newBalance: updated[0]?.creditBalance ?? balanceBefore,
+			applied: updated.length > 0,
+		}));
 
 	if (!applied) {
 		return { success: false, balanceAfter: balanceBefore };
 	}
 
-	if (notify) {
-		if (
-			newBalance <= LOW_CREDIT_NOTIFY_THRESHOLD &&
-			balanceBefore > LOW_CREDIT_NOTIFY_THRESHOLD
-		) {
-			const [prefs, u, locale] = await Promise.all([
-				getNotificationPrefs(db, userId),
-				db
-					.select({ email: userSchema.user.email })
-					.from(userSchema.user)
-					.where(eq(userSchema.user.id, userId))
-					.get(),
-				getUserLocale(db, userId),
-			]);
-			if (prefs.notifyLowBalance && u?.email) {
-				try {
-					await sendLowBalanceEmail(
-						notify.env,
-						notify.config,
-						u.email,
-						newBalance,
-						LOW_CREDIT_NOTIFY_THRESHOLD,
-						locale,
-					);
-				} catch (e) {
-					console.error("[credits] low balance email failed", e);
-				}
+	if (
+		notify &&
+		newBalance <= LOW_CREDIT_NOTIFY_THRESHOLD &&
+		balanceBefore > LOW_CREDIT_NOTIFY_THRESHOLD
+	) {
+		const [prefs, owner, locale] = await Promise.all([
+			getNotificationPrefs(db, userId),
+			db
+				.select({ email: userSchema.user.email })
+				.from(userSchema.user)
+				.where(eq(userSchema.user.id, userId))
+				.get(),
+			getUserLocale(db, userId),
+		]);
+		if (prefs.notifyLowBalance && owner?.email) {
+			try {
+				await sendLowBalanceEmail(
+					notify.env,
+					notify.config,
+					owner.email,
+					newBalance,
+					LOW_CREDIT_NOTIFY_THRESHOLD,
+					locale,
+				);
+			} catch (error) {
+				console.error("[credits] low balance email failed", error);
 			}
 		}
 	}

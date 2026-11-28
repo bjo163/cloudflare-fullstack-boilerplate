@@ -1,4 +1,10 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+	index,
+	integer,
+	sqliteTable,
+	text,
+	uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 import { user } from "./auth";
 
 export const subscriptions = sqliteTable("subscriptions", {
@@ -38,29 +44,38 @@ export const subscriptions = sqliteTable("subscriptions", {
 export type Subscription = typeof subscriptions.$inferSelect;
 export type NewSubscription = typeof subscriptions.$inferInsert;
 
-export const creditTransactions = sqliteTable("credit_transactions", {
-	id: text("id").primaryKey(),
-	userId: text("user_id")
-		.notNull()
-		.references(() => user.id, { onDelete: "cascade" }),
-	amount: integer("amount").notNull(),
-	type: text("type", {
-		enum: [
-			"purchase",
-			"subscription_grant",
-			"usage",
-			"refund",
-			"adjustment",
-			"referral",
-		],
-	}).notNull(),
-	description: text("description").notNull(),
-	stripePaymentIntentId: text("stripe_payment_intent_id"),
-	balanceAfter: integer("balance_after").notNull().default(0),
-	createdAt: integer("created_at", { mode: "timestamp" })
-		.notNull()
-		.$defaultFn(() => new Date()),
-});
+export const creditTransactions = sqliteTable(
+	"credit_transactions",
+	{
+		id: text("id").primaryKey(),
+		userId: text("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		amount: integer("amount").notNull(),
+		type: text("type", {
+			enum: [
+				"purchase",
+				"subscription_grant",
+				"usage",
+				"refund",
+				"adjustment",
+				"referral",
+			],
+		}).notNull(),
+		description: text("description").notNull(),
+		stripePaymentIntentId: text("stripe_payment_intent_id"),
+		idempotencyKey: text("idempotency_key"),
+		balanceAfter: integer("balance_after").notNull().default(0),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.$defaultFn(() => new Date()),
+	},
+	(table) => [
+		uniqueIndex("credit_transactions_idempotency_key_unique").on(
+			table.idempotencyKey,
+		),
+	],
+);
 
 export type CreditTransaction = typeof creditTransactions.$inferSelect;
 export type NewCreditTransaction = typeof creditTransactions.$inferInsert;
@@ -84,13 +99,36 @@ export type NewCreditPackage = typeof creditPackages.$inferInsert;
 // Processed Stripe webhook events — used to make webhook handling idempotent.
 // Stripe guarantees at-least-once delivery and retries on any non-2xx, so every
 // event id is recorded before its side effects run and rejected on redelivery.
-export const webhookEvents = sqliteTable("webhook_events", {
-	id: text("id").primaryKey(), // Stripe event.id
-	type: text("type").notNull(),
-	createdAt: integer("created_at", { mode: "timestamp" })
-		.notNull()
-		.$defaultFn(() => new Date()),
-});
+export const webhookEvents = sqliteTable(
+	"webhook_events",
+	{
+		id: text("id").primaryKey(),
+		type: text("type").notNull(),
+		objectId: text("object_id"),
+		payloadJson: text("payload_json").notNull().default("{}"),
+		status: text("status", {
+			enum: ["received", "processing", "processed", "failed"],
+		})
+			.notNull()
+			.default("processed"),
+		attemptCount: integer("attempt_count").notNull().default(0),
+		lastError: text("last_error"),
+		processedAt: integer("processed_at", { mode: "timestamp" }),
+		createdAt: integer("created_at", { mode: "timestamp" })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		updatedAt: integer("updated_at", { mode: "timestamp" })
+			.notNull()
+			.$defaultFn(() => new Date()),
+	},
+	(table) => [
+		index("webhook_events_status_created_at_idx").on(
+			table.status,
+			table.createdAt,
+		),
+		index("webhook_events_object_type_idx").on(table.objectId, table.type),
+	],
+);
 
 export type WebhookEvent = typeof webhookEvents.$inferSelect;
 export type NewWebhookEvent = typeof webhookEvents.$inferInsert;

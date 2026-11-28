@@ -2,12 +2,14 @@ import {
 	createExecutionContext,
 	waitOnExecutionContext,
 } from "cloudflare:test";
-import { subscriptions } from "@server/db/schema/billing";
+import { subscriptions, webhookEvents } from "@server/db/schema/billing";
 import type { AppBindings, AppEnv } from "@server/lib/types";
-import { registerWebhookRoutes } from "@server/routers/rest/webhooks";
+import { restApiRouter } from "@server/routers/rest";
 import { addCredits } from "@server/services/credits";
 import { createInvoiceFromStripe } from "@server/services/invoices";
+import { processStripeWebhookEvent } from "@server/services/stripe-webhooks";
 import { Hono } from "hono";
+import type Stripe from "stripe";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	STRIPE_API_VERSION,
@@ -15,8 +17,6 @@ import {
 	WEBHOOK_SECRET,
 } from "../fixtures/stripe";
 
-// Exercise real signature verification and route dispatch; persistence and
-// credit effects are stubbed so these checks cannot touch a database or provider.
 vi.mock("@server/services/credits", () => ({
 	addCredits: vi.fn(async () => {}),
 }));
@@ -36,18 +36,34 @@ const subscriptionRow = {
 	plan: "starter",
 };
 
+const workflowCreate = vi.fn(async ({ id }: { id: string }) => ({ id }));
+const env = {
+	ENVIRONMENT: "production",
+	STRIPE_API_KEY: "local-fixture-key",
+	STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+	STRIPE_PRICE_STARTER: "price_local",
+	STRIPE_WEBHOOK_WORKFLOW: { create: workflowCreate },
+} as AppEnv;
+
 function createRouteFixture() {
 	const inserted: Array<{ table: unknown; values: Record<string, unknown> }> =
 		[];
 	const updated: Array<{ table: unknown; values: Record<string, unknown> }> =
 		[];
+	const eventIds = new Set<string>();
 	const db = {
 		insert: (table: unknown) => ({
 			values: (values: Record<string, unknown>) => {
 				inserted.push({ table, values });
 				return {
 					onConflictDoNothing: () => ({
-						returning: async () => [{ id: values.id }],
+						returning: async () => {
+							if (table !== webhookEvents) return [{ id: values.id }];
+							const id = String(values.id);
+							if (eventIds.has(id)) return [];
+							eventIds.add(id);
+							return [{ id }];
+						},
 					}),
 					onConflictDoUpdate: async () => {},
 				};
@@ -68,20 +84,35 @@ function createRouteFixture() {
 		c.set("db", db as never);
 		await next();
 	});
-	registerWebhookRoutes(app);
-	return { app, inserted, updated };
+	app.route("/api/v1", restApiRouter);
+	return { app, db, inserted, updated };
 }
 
-const env = {
-	ENVIRONMENT: "production",
-	STRIPE_API_KEY: "local-fixture-key",
-	STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
-	STRIPE_PRICE_STARTER: "price_local",
-} as AppEnv;
+async function dispatch(
+	db: object,
+	type: string,
+	object: object,
+	eventId = "evt_local",
+) {
+	const event = {
+		id: eventId,
+		object: "event",
+		api_version: STRIPE_API_VERSION,
+		type,
+		data: { object },
+	} as Stripe.Event;
+	await processStripeWebhookEvent(event, db as never, env);
+}
 
-async function deliver(app: Hono<AppBindings>, type: string, object: object) {
+async function deliver(
+	app: Hono<AppBindings>,
+	type: string,
+	object: object,
+	eventId = "evt_local",
+	signature?: string,
+) {
 	const payload = JSON.stringify({
-		id: "evt_local",
+		id: eventId,
 		object: "event",
 		api_version: STRIPE_API_VERSION,
 		type,
@@ -89,17 +120,18 @@ async function deliver(app: Hono<AppBindings>, type: string, object: object) {
 	});
 	const ctx = createExecutionContext();
 	const response = await app.fetch(
-		new Request("https://example.com/api/webhooks/stripe", {
+		new Request("https://example.com/api/v1/webhooks/stripe", {
 			method: "POST",
-			headers: { "stripe-signature": await signStripePayload(payload) },
+			headers: {
+				"stripe-signature": signature ?? (await signStripePayload(payload)),
+			},
 			body: payload,
 		}),
 		env,
 		ctx,
 	);
 	await waitOnExecutionContext(ctx);
-	expect(response.status).toBe(200);
-	expect(await response.json()).toEqual({ received: true });
+	return response;
 }
 
 beforeEach(() => {
@@ -113,9 +145,77 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("Endive subscription and invoice webhook dispatch", () => {
-	it("reads subscription-item periods and grants checkout credits", async () => {
+describe("Stripe webhook HTTP intake", () => {
+	it("mounts the signed endpoint below /api/v1 and durably queues the workflow", async () => {
 		const { app, inserted } = createRouteFixture();
+		const response = await deliver(app, "customer.subscription.updated", {
+			id: "sub_local",
+			metadata: { userId: "user_local" },
+			status: "active",
+			cancel_at_period_end: false,
+			items: { data: [{ current_period_end: 1_802_592_000 }] },
+		});
+		expect(response.status).toBe(202);
+		expect(await response.json()).toEqual({ received: true, queued: true });
+		expect(
+			inserted.find((entry) => entry.table === webhookEvents)?.values,
+		).toMatchObject({
+			id: "evt_local",
+			objectId: "sub_local",
+			status: "received",
+		});
+		expect(workflowCreate).toHaveBeenCalledWith({
+			id: "evt_local",
+			params: { eventId: "evt_local" },
+		});
+	});
+
+	it("rejects invalid signatures before storing or queuing", async () => {
+		const { app, inserted } = createRouteFixture();
+		const response = await deliver(
+			app,
+			"customer.subscription.updated",
+			{ id: "sub_local" },
+			"evt_bad",
+			"invalid",
+		);
+		expect(response.status).toBe(400);
+		expect(inserted).toHaveLength(0);
+		expect(workflowCreate).not.toHaveBeenCalled();
+	});
+
+	it("deduplicates Stripe event IDs but accepts distinct updates for the same object", async () => {
+		const { app } = createRouteFixture();
+		const object = {
+			id: "sub_local",
+			metadata: { userId: "user_local" },
+			status: "active",
+		};
+		expect(
+			(await deliver(app, "customer.subscription.updated", object, "evt_same"))
+				.status,
+		).toBe(202);
+		expect(
+			(await deliver(app, "customer.subscription.updated", object, "evt_same"))
+				.status,
+		).toBe(200);
+		expect(
+			(
+				await deliver(
+					app,
+					"customer.subscription.updated",
+					object,
+					"evt_different",
+				)
+			).status,
+		).toBe(202);
+		expect(workflowCreate).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("Stripe webhook business processing", () => {
+	it("reads subscription-item periods and grants checkout credits", async () => {
+		const { db, inserted } = createRouteFixture();
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async () =>
@@ -134,7 +234,7 @@ describe("Endive subscription and invoice webhook dispatch", () => {
 				}),
 			),
 		);
-		await deliver(app, "checkout.session.completed", {
+		await dispatch(db, "checkout.session.completed", {
 			id: "cs_local",
 			metadata: { userId: "user_local" },
 			mode: "subscription",
@@ -155,12 +255,14 @@ describe("Endive subscription and invoice webhook dispatch", () => {
 			200,
 			"subscription_grant",
 			expect.any(String),
+			undefined,
+			"stripe:checkout-session:cs_local:subscription-credit",
 		);
 	});
 
 	it("updates subscription cancellation state and item period end", async () => {
-		const { app, updated } = createRouteFixture();
-		await deliver(app, "customer.subscription.updated", {
+		const { db, updated } = createRouteFixture();
+		await dispatch(db, "customer.subscription.updated", {
 			id: "sub_local",
 			metadata: { userId: "user_local" },
 			status: "active",
@@ -175,8 +277,8 @@ describe("Endive subscription and invoice webhook dispatch", () => {
 	});
 
 	it("downgrades a deleted subscription", async () => {
-		const { app, updated } = createRouteFixture();
-		await deliver(app, "customer.subscription.deleted", {
+		const { db, updated } = createRouteFixture();
+		await dispatch(db, "customer.subscription.deleted", {
 			id: "sub_local",
 			metadata: { userId: "user_local" },
 		});
@@ -187,9 +289,9 @@ describe("Endive subscription and invoice webhook dispatch", () => {
 		});
 	});
 
-	it("maps renewal invoice line pricing and grants the renewal credits", async () => {
-		const { app } = createRouteFixture();
-		await deliver(app, "invoice.payment_succeeded", {
+	it("maps renewal invoice line pricing and grants credits idempotently", async () => {
+		const { db } = createRouteFixture();
+		await dispatch(db, "invoice.payment_succeeded", {
 			id: "in_local",
 			customer: "cus_local",
 			billing_reason: "subscription_cycle",
@@ -215,6 +317,8 @@ describe("Endive subscription and invoice webhook dispatch", () => {
 			200,
 			"subscription_grant",
 			expect.any(String),
+			undefined,
+			"stripe:invoice:in_local:renewal-credit",
 		);
 		expect(createInvoiceFromStripe).toHaveBeenCalledWith(
 			expect.anything(),
