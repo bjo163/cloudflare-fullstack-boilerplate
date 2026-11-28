@@ -535,6 +535,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "is_applied": {
+          "name": "is_applied",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1,
+          "autoincrement": false
         }
       },
       "indexes": {
