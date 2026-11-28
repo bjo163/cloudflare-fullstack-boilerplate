@@ -95,9 +95,10 @@ export async function createInvoiceFromStripe(
 	const now = new Date();
 	const id = nanoid();
 
-	await withInvoiceNumberRetry(
-		(number) =>
-			db.transaction(async (tx) => {
+	try {
+		await withInvoiceNumberRetry(
+			(number) =>
+				db.transaction(async (tx) => {
 				await tx.insert(invoiceSchema.invoices).values({
 					id,
 					userId: input.userId,
@@ -130,9 +131,18 @@ export async function createInvoiceFromStripe(
 						})),
 					);
 				}
-			}),
-		() => generateInvoiceNumber(db),
-	);
+				}),
+			() => generateInvoiceNumber(db),
+		);
+	} catch (error) {
+		const racedInvoice = await db
+			.select()
+			.from(invoiceSchema.invoices)
+			.where(eq(invoiceSchema.invoices.stripeInvoiceId, input.stripeInvoiceId))
+			.get();
+		if (racedInvoice) return racedInvoice;
+		throw error;
+	}
 
 	const created = await db
 		.select()
@@ -408,11 +418,4 @@ export function invoicesToCsv(rows: invoiceSchema.Invoice[]): string {
 		)
 		.join("\n");
 	return header + body;
-}  try {
-  
-  } catch (error) {
-    const racedInvoice = await db.select().from(invoiceSchema.invoices)
-      .where(eq(invoiceSchema.invoices.stripeInvoiceId, input.stripeInvoiceId)).get();
-    if (racedInvoice) return racedInvoice;
-    throw error;
-  }
+}
