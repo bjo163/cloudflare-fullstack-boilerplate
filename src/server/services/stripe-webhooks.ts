@@ -1,11 +1,13 @@
 import { eq } from "drizzle-orm";
 import type Stripe from "stripe";
+import type { DBInstance } from "../db";
 import * as authSchema from "../db/schema/auth";
 import * as billingSchema from "../db/schema/billing";
 import { plans } from "../db/schema/billing";
 import * as nfseSchema from "../db/schema/nfse";
 import { getEmailT } from "../emails/i18n";
 import { createAppConfig } from "../lib/config";
+import type { AppEnv } from "../lib/types";
 import { addCredits } from "./credits";
 import { resolveForeignCurrencyAmount } from "./currency-conversion";
 import {
@@ -17,8 +19,6 @@ import { createInvoiceFromStripe } from "./invoices";
 import { getNotificationPrefs } from "./notification-prefs";
 import { processReferralReward } from "./referral";
 import { getUserLocale } from "./user-locale";
-import type { DBInstance } from "../db";
-import type { AppEnv } from "../lib/types";
 
 export async function ensureWorkflowInstance(
 	workflow: AppEnv["NFSE_WORKFLOW"],
